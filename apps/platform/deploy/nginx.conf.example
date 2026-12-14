@@ -1,0 +1,35 @@
+# Include in an nginx http{} context after configuring DNS and TLS for your host.
+# Node must only be reachable through this trusted reverse proxy.
+# Configure TRUSTED_PROXY_IPS with the exact socket peer IP Node observes.
+# Do not trust arbitrary networks or accept a client-selected forwarding header.
+upstream cloudfn {
+    server 127.0.0.1:3000;
+    keepalive 16;
+}
+
+server {
+    listen 443 ssl;
+    server_name functions.example.com;
+    ssl_certificate /etc/letsencrypt/live/functions.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/functions.example.com/privkey.pem;
+
+    client_max_body_size 10m;
+    client_header_timeout 10s;
+    client_body_timeout 15s;
+    send_timeout 65s;
+
+    location / {
+        proxy_pass http://cloudfn;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # Replace, never blindly forward a client's alleged source chain.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        # Preserve streaming and backpressure for private file transfers.
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 70s;
+        proxy_send_timeout 70s;
+    }
+}

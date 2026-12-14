@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#6254df">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="{{PAGE_DESCRIPTION}}">
+  <meta property="og:title" content="{{PAGE_TITLE}}">
+  <meta property="og:description" content="{{PAGE_DESCRIPTION}}">
+  <meta property="og:type" content="website">
+  <title>{{PAGE_TITLE}}</title>
+  {{CANONICAL}}
+  <link rel="icon" href="/assets/brand/cloudfn-icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="/assets/brand/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body data-page="{{PAGE_KEY}}">
+  <a class="skip-link" href="#main">跳至主要内容</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/index.html" aria-label="{{SITE_NAME}} 首页">
+        <img src="/assets/brand/cloudfn-mark.svg" alt="" width="36" height="36">
+        <span class="brand-name">CloudFn <span>Lite</span></span>
+      </a>
+      <nav class="desktop-nav" aria-label="主导航">{{NAV_LINKS}}</nav>
+      <a class="header-contact" href="/about.html">联系与反馈</a>
+      <details class="mobile-menu">
+        <summary aria-label="打开或关闭导航菜单"><span class="menu-lines" aria-hidden="true"></span><span>菜单</span></summary>
+        <nav aria-label="移动端主导航">{{NAV_LINKS}}<a href="/privacy.html">隐私说明</a></nav>
+      </details>
+    </div>
+  </header>
+
+  <main id="main">{{PAGE_CONTENT}}</main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-main">
+        <div class="footer-brand">
+          <a class="brand" href="/index.html" aria-label="{{SITE_NAME}} 首页">
+            <img src="/assets/brand/cloudfn-mark.svg" alt="" width="34" height="34">
+            <span class="brand-name">CloudFn <span>Lite</span></span>
+          </a>
+          <p>轻量云函数，让创造多一点空间。</p>
+          <p class="footer-scope">本站提供项目介绍与技术文档。</p>
+        </div>
+        <div class="footer-column">
+          <h2>了解项目</h2>
+          <a href="/product.html">产品能力</a>
+          <a href="/docs.html">使用文档</a>
+          <a href="/about.html">关于我们</a>
+        </div>
+        <div class="footer-column">
+          <h2>网站信息</h2>
+          <a href="/about.html#operator">主办者信息</a>
+          <a href="/about.html#contact">联系与反馈</a>
+          <a href="/privacy.html">隐私说明</a>
+        </div>
+      </div>
+      <div class="footer-information">
+        <span>主办者：{{OWNER_NAME}}</span>
+        <span>联系邮箱：{{CONTACT_LINK}}</span>
+      </div>
+      <div class="filing-links">{{FILING_LINKS}}</div>
+      <div class="footer-bottom">
+        <p>© {{YEAR}} {{COPYRIGHT_HOLDER}}</p>
+        <a href="#main">回到顶部</a>
+      </div>
+    </div>
+  </footer>
+  <div class="copy-status" id="copy-status" role="status" aria-live="polite"></div>
+</body>
+</html>
+

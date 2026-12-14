@@ -1,0 +1,23 @@
+name: cloudfn-website
+
+services:
+  website:
+    build:
+      context: ../..
+      dockerfile: apps/website/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEBSITE_PORT:-8080}:80"
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+

@@ -1,0 +1,1704 @@
+{
+  "schema": "cloudfn-concurrency-benchmark-v1",
+  "createdAt": "2026-11-01T04:46:11.358Z",
+  "application": {
+    "version": "0.7.0",
+    "gitHead": "21b7c9fee66813981242403739c3e771029f7e6e",
+    "workingTreeDirty": true,
+    "sourceFingerprintSha256": "00661d3939f53280b13b693de7d1748ed6d624d3c759fe7f3630428a2e826238",
+    "fingerprintFiles": [
+      "lib/tenant-gateway.ts",
+      "lib/service.ts",
+      "lib/execution-scheduler.ts",
+      "lib/ingress.ts",
+      "lib/sandbox-core.ts",
+      "deploy/server.ts",
+      "deploy/sandbox-pool.ts",
+      "deploy/database-client.ts",
+      "deploy/database-worker.mjs",
+      "deploy/sqlite.ts",
+      "sandbox-dist/sandbox-worker.mjs",
+      "scripts/benchmark-concurrency.mjs"
+    ]
+  },
+  "environment": {
+    "node": "v24.22.1",
+    "platform": "linux",
+    "arch": "x64",
+    "cpuModel": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "logicalCpus": 9,
+    "availableParallelism": 8,
+    "hostMemoryBytes": 10451423232,
+    "cgroupBefore": {
+      "cpu.max": "800000 100000",
+      "cpu.stat": "usage_usec 557238083\nuser_usec 399094409\nsystem_usec 158143673\nnice_usec 0\nnr_periods 24663\nnr_throttled 33\nthrottled_usec 2486056\nnr_bursts 0\nburst_usec 0",
+      "memory.max": "8589934592",
+      "memory.current": "2189451264",
+      "memory.peak": "3769892864",
+      "memory.swap.max": "max",
+      "memory.swap.current": "0"
+    },
+    "cgroupAfter": {
+      "cpu.max": "800000 100000",
+      "cpu.stat": "usage_usec 566470541\nuser_usec 408326867\nsystem_usec 158143673\nnice_usec 0\nnr_periods 24756\nnr_throttled 33\nthrottled_usec 2486056\nnr_bursts 0\nburst_usec 0",
+      "memory.max": "8589934592",
+      "memory.current": "2478247936",
+      "memory.peak": "3769892864",
+      "memory.swap.max": "max",
+      "memory.swap.current": "0"
+    }
+  },
+  "configuration": {
+    "EXECUTION_CONCURRENCY": "4",
+    "EXECUTION_QUEUE_LIMIT": "0",
+    "TENANT_QUEUE_LIMIT": "2",
+    "EXECUTION_QUEUE_BYTES_LIMIT": "2097152",
+    "EXECUTION_QUEUE_WAIT_MS": "500",
+    "HTTP_INFLIGHT_LIMIT": "64",
+    "HTTP_CONNECTION_LIMIT": "256",
+    "FILE_TRANSFER_CONCURRENCY": "4",
+    "HTTP_RATE_LIMIT_PER_MINUTE": "6000",
+    "HTTP_SOURCE_RATE_LIMIT_PER_MINUTE": "600",
+    "HTTP_SOURCE_KEYS_LIMIT": "4096",
+    "HTTP_BODY_TIMEOUT_MS": "15000",
+    "HTTP_BODY_IDLE_TIMEOUT_MS": "5000",
+    "INGRESS_PROTECTION_ENABLED": "true"
+  },
+  "method": {
+    "transport": "loopback authenticated HTTP; bootstrap provisioning and scoped production API keys",
+    "database": "Fresh isolated SQLite and file directory",
+    "runtime": "Node with production compiled QuickJS workers",
+    "tenantCount": 8,
+    "perTenantConcurrentExecutions": 2,
+    "perTenantInvocationsPerMinute": 60,
+    "warmupCallsPerTenant": 1,
+    "arrivalPattern": "Fixed scheduled arrival times plus an optional initial burst; no automatic request retries",
+    "cautions": [
+      "This is a local implementation/load sample, not a measurement of the target 4 vCPU / 6 GB host or the hosted Cloudflare deployment.",
+      "The unchanged 60/minute tenant quota can become the first bottleneck. Rejections are reported separately and never counted as success.",
+      "Setup and warmup traffic consume real ingress and tenant quotas. Source-IP allowance is shared by all loopback tenants.",
+      "The load generator shares this machine with the server. Inspect start lag and client-skipped requests before interpreting throughput.",
+      "CPU/RSS snapshots and cgroup readings are observations; no synthetic container CPU/memory limit is imposed by this script.",
+      "For the plan's target-host evaluation, run each 2/4/6/8-slot configuration for 10–15 minutes and the candidate for 30–60 minutes. A short sample does not establish a 99.9% SLO.",
+      "This workload does not certify file-transfer saturation, all failure windows, disk exhaustion, or multi-instance capacity."
+    ]
+  },
+  "result": {
+    "profile": "compute",
+    "scheduledWindowSeconds": 8,
+    "offeredPerSecond": 32,
+    "initialBurst": 32,
+    "elapsedSecondsIncludingDrain": 8.027,
+    "scheduled": 288,
+    "attempted": 288,
+    "clientSkipped": 0,
+    "clientInflightLimit": 256,
+    "peakClientInflight": 34,
+    "successfulResponses": 259,
+    "successfulQpsIncludingDrain": 32.266,
+    "successRatioOfAttempted": 0.899306,
+    "statusCounts": {
+      "200": 259,
+      "503": 29
+    },
+    "errorCodeCounts": {
+      "EXECUTION_BUSY": 29
+    },
+    "networkErrors": 0,
+    "invalidSuccessBodies": 0,
+    "latencyMs": {
+      "allCompletedRequests": {
+        "count": 288,
+        "min": 18.675,
+        "p50": 27,
+        "p95": 164,
+        "p99": 224,
+        "max": 236.216,
+        "mean": 41.172,
+        "overflowAt30Seconds": 0
+      },
+      "businessSuccesses": {
+        "count": 259,
+        "min": 18.675,
+        "p50": 26,
+        "p95": 46,
+        "p99": 224,
+        "max": 236.216,
+        "mean": 32.541,
+        "overflowAt30Seconds": 0
+      },
+      "fromScheduledArrival": {
+        "count": 288,
+        "min": 18.057,
+        "p50": 26,
+        "p95": 174,
+        "p99": 233,
+        "max": 247.86,
+        "mean": 41.839,
+        "overflowAt30Seconds": 0
+      },
+      "loadGeneratorStartLag": {
+        "count": 288,
+        "min": 0,
+        "p50": 0,
+        "p95": 9,
+        "p99": 12,
+        "max": 11.644,
+        "mean": 0.979,
+        "overflowAt30Seconds": 0
+      },
+      "method": "All samples; nearest rank in 1 ms histogram bins; >=30 s is the overflow bucket."
+    },
+    "serverTimingMs": {
+      "gateway_ready": {
+        "count": 288,
+        "min": 16.576,
+        "p50": 23,
+        "p95": 116,
+        "p99": 172,
+        "max": 185.626,
+        "mean": 33.323,
+        "overflowAt30Seconds": 0
+      },
+      "queue_wait": {
+        "count": 288,
+        "min": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 1,
+        "max": 1,
+        "mean": 0.035,
+        "overflowAt30Seconds": 0
+      },
+      "execute": {
+        "count": 288,
+        "min": 0.061,
+        "p50": 17,
+        "p95": 26,
+        "p99": 128,
+        "max": 164.893,
+        "mean": 17.732,
+        "overflowAt30Seconds": 0
+      },
+      "log_commit": {
+        "count": 288,
+        "min": 0.61,
+        "p50": 2,
+        "p95": 21,
+        "p99": 30,
+        "max": 29.916,
+        "mean": 3.558,
+        "overflowAt30Seconds": 0
+      }
+    },
+    "gatewayDatabase": {
+      "samples": 288,
+      "calls": 3081,
+      "statements": 3657,
+      "scope": "Only responses carrying gateway_db_calls/gateway_db_statements; includes gateway identity/authorization/lease/service/log operations. Counts do not measure DB-worker queue latency."
+    },
+    "tenants": [
+      {
+        "tenantIndex": 0,
+        "total": 36,
+        "success": 33,
+        "rejected": 3,
+        "failed": 0
+      },
+      {
+        "tenantIndex": 1,
+        "total": 36,
+        "success": 33,
+        "rejected": 3,
+        "failed": 0
+      },
+      {
+        "tenantIndex": 2,
+        "total": 36,
+        "success": 32,
+        "rejected": 4,
+        "failed": 0
+      },
+      {
+        "tenantIndex": 3,
+        "total": 36,
+        "success": 32,
+        "rejected": 4,
+        "failed": 0
+      },
+      {
+        "tenantIndex": 4,
+        "total": 36,
+        "success": 31,
+        "rejected": 5,
+        "failed": 0
+      },
+      {
+        "tenantIndex": 5,
+        "total": 36,
+        "success": 32,
+        "rejected": 4,
+        "failed": 0
+      },
+      {
+        "tenantIndex": 6,
+        "total": 36,
+        "success": 33,
+        "rejected": 3,
+        "failed": 0
+      },
+      {
+        "tenantIndex": 7,
+        "total": 36,
+        "success": 33,
+        "rejected": 3,
+        "failed": 0
+      }
+    ],
+    "resources": {
+      "peakObservedServerRssBytes": 275718144,
+      "resourceObservationSeconds": 8.048,
+      "averageCpuCoresDuringObservation": 0.779,
+      "metricsStart": {
+        "version": "0.7.0",
+        "uptimeSeconds": 1.27534938,
+        "ingress": {
+          "enabled": true,
+          "stopping": false,
+          "limits": {
+            "httpInflightLimit": 64,
+            "fileTransferConcurrency": 4,
+            "globalRequestsPerMinute": 6000,
+            "sourceRequestsPerMinute": 600,
+            "sourceKeysLimit": 4096
+          },
+          "inflight": {
+            "http": 0,
+            "file": 0
+          },
+          "peaks": {
+            "http": 1,
+            "file": 0
+          },
+          "requests": 49,
+          "accepted": 49,
+          "completed": 49,
+          "rejected": {
+            "INGRESS_RATE_LIMITED": 0,
+            "INGRESS_SOURCE_LIMIT": 0,
+            "HTTP_BUSY": 0,
+            "FILE_TRANSFER_BUSY": 0,
+            "SERVICE_STOPPING": 0
+          },
+          "responses": {
+            "informational": 0,
+            "success": 49,
+            "redirect": 0,
+            "clientError": 0,
+            "serverError": 0,
+            "disconnected": 0
+          },
+          "rateSources": 1,
+          "latencyMs": {
+            "http": {
+              "sampleCount": 49,
+              "windowSize": 512,
+              "p50": 10,
+              "p95": 30,
+              "p99": 58,
+              "max": 58
+            },
+            "file": {
+              "sampleCount": 0,
+              "windowSize": 512,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        "execution": {
+          "capacity": 4,
+          "active": 0,
+          "acquiring": 0,
+          "executing": 0,
+          "releasing": 0,
+          "queued": 0,
+          "queuedBytes": 0,
+          "activeTenants": 0,
+          "queuedTenants": 0,
+          "accepting": true,
+          "admitted": 16,
+          "completed": 16,
+          "rejected": 0,
+          "queueExpired": 0,
+          "cancelled": 0,
+          "leaseDenied": 0
+        },
+        "pool": {
+          "capacity": 4,
+          "closed": false,
+          "mode": "compiled",
+          "ready": 4,
+          "busy": 0,
+          "starting": 0,
+          "workersStarted": 4,
+          "workersRetired": 0,
+          "tasksCompleted": 16,
+          "slots": [
+            {
+              "index": 0,
+              "generation": 1,
+              "threadId": 2,
+              "state": "idle",
+              "tasksCompleted": 16,
+              "startupMs": 89.07576499999999,
+              "engineInitMs": 13.415310999999974
+            },
+            {
+              "index": 1,
+              "generation": 1,
+              "threadId": 3,
+              "state": "idle",
+              "tasksCompleted": 0,
+              "startupMs": 98.28800100000001,
+              "engineInitMs": 14.22978599999999
+            },
+            {
+              "index": 2,
+              "generation": 1,
+              "threadId": 4,
+              "state": "idle",
+              "tasksCompleted": 0,
+              "startupMs": 102.72240199999999,
+              "engineInitMs": 18.09296800000004
+            },
+            {
+              "index": 3,
+              "generation": 1,
+              "threadId": 5,
+              "state": "idle",
+              "tasksCompleted": 0,
+              "startupMs": 95.60981300000003,
+              "engineInitMs": 18.628198999999995
+            }
+          ]
+        },
+        "database": {
+          "outstanding": 0,
+          "waitingCallers": 0,
+          "limit": 256,
+          "timedOut": 0,
+          "busy": 0,
+          "failed": false,
+          "closing": false
+        },
+        "process": {
+          "rssBytes": 170377216,
+          "heapUsedBytes": 20381008,
+          "externalBytes": 5775145,
+          "cpuUserMicros": 1573615,
+          "cpuSystemMicros": 189052
+        }
+      },
+      "metricsEnd": {
+        "version": "0.7.0",
+        "uptimeSeconds": 9.319798453,
+        "ingress": {
+          "enabled": true,
+          "stopping": false,
+          "limits": {
+            "httpInflightLimit": 64,
+            "fileTransferConcurrency": 4,
+            "globalRequestsPerMinute": 6000,
+            "sourceRequestsPerMinute": 600,
+            "sourceKeysLimit": 4096
+          },
+          "inflight": {
+            "http": 0,
+            "file": 0
+          },
+          "peaks": {
+            "http": 32,
+            "file": 0
+          },
+          "requests": 337,
+          "accepted": 337,
+          "completed": 337,
+          "rejected": {
+            "INGRESS_RATE_LIMITED": 0,
+            "INGRESS_SOURCE_LIMIT": 0,
+            "HTTP_BUSY": 0,
+            "FILE_TRANSFER_BUSY": 0,
+            "SERVICE_STOPPING": 0
+          },
+          "responses": {
+            "informational": 0,
+            "success": 308,
+            "redirect": 0,
+            "clientError": 0,
+            "serverError": 29,
+            "disconnected": 0
+          },
+          "rateSources": 1,
+          "latencyMs": {
+            "http": {
+              "sampleCount": 337,
+              "windowSize": 512,
+              "p50": 23,
+              "p95": 115,
+              "p99": 169,
+              "max": 187
+            },
+            "file": {
+              "sampleCount": 0,
+              "windowSize": 512,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            }
+          }
+        },
+        "execution": {
+          "capacity": 4,
+          "active": 0,
+          "acquiring": 0,
+          "executing": 0,
+          "releasing": 0,
+          "queued": 0,
+          "queuedBytes": 0,
+          "activeTenants": 0,
+          "queuedTenants": 0,
+          "accepting": true,
+          "admitted": 275,
+          "completed": 275,
+          "rejected": 29,
+          "queueExpired": 0,
+          "cancelled": 0,
+          "leaseDenied": 0
+        },
+        "pool": {
+          "capacity": 4,
+          "closed": false,
+          "mode": "compiled",
+          "ready": 4,
+          "busy": 0,
+          "starting": 0,
+          "workersStarted": 5,
+          "workersRetired": 1,
+          "tasksCompleted": 275,
+          "slots": [
+            {
+              "index": 1,
+              "generation": 1,
+              "threadId": 3,
+              "state": "idle",
+              "tasksCompleted": 8,
+              "startupMs": 98.28800100000001,
+              "engineInitMs": 14.22978599999999
+            },
+            {
+              "index": 2,
+              "generation": 1,
+              "threadId": 4,
+              "state": "idle",
+              "tasksCompleted": 2,
+              "startupMs": 102.72240199999999,
+              "engineInitMs": 18.09296800000004
+            },
+            {
+              "index": 3,
+              "generation": 1,
+              "threadId": 5,
+              "state": "idle",
+              "tasksCompleted": 2,
+              "startupMs": 95.60981300000003,
+              "engineInitMs": 18.628198999999995
+            },
+            {
+              "index": 0,
+              "generation": 2,
+              "threadId": 6,
+              "state": "idle",
+              "tasksCompleted": 63,
+              "startupMs": 116.79981700000008,
+              "engineInitMs": 12.035699000000022
+            }
+          ]
+        },
+        "database": {
+          "outstanding": 0,
+          "waitingCallers": 0,
+          "limit": 256,
+          "timedOut": 0,
+          "busy": 0,
+          "failed": false,
+          "closing": false
+        },
+        "process": {
+          "rssBytes": 275718144,
+          "heapUsedBytes": 31356752,
+          "externalBytes": 5693192,
+          "cpuUserMicros": 7369753,
+          "cpuSystemMicros": 663758
+        }
+      },
+      "samples": [
+        {
+          "elapsedMs": 22.006,
+          "version": "0.7.0",
+          "uptimeSeconds": 1.29168307,
+          "ingress": {
+            "enabled": true,
+            "stopping": false,
+            "limits": {
+              "httpInflightLimit": 64,
+              "fileTransferConcurrency": 4,
+              "globalRequestsPerMinute": 6000,
+              "sourceRequestsPerMinute": 600,
+              "sourceKeysLimit": 4096
+            },
+            "inflight": {
+              "http": 0,
+              "file": 0
+            },
+            "peaks": {
+              "http": 1,
+              "file": 0
+            },
+            "requests": 49,
+            "accepted": 49,
+            "completed": 49,
+            "rejected": {
+              "INGRESS_RATE_LIMITED": 0,
+              "INGRESS_SOURCE_LIMIT": 0,
+              "HTTP_BUSY": 0,
+              "FILE_TRANSFER_BUSY": 0,
+              "SERVICE_STOPPING": 0
+            },
+            "responses": {
+              "informational": 0,
+              "success": 49,
+              "redirect": 0,
+              "clientError": 0,
+              "serverError": 0,
+              "disconnected": 0
+            },
+            "rateSources": 1,
+            "latencyMs": {
+              "http": {
+                "sampleCount": 49,
+                "windowSize": 512,
+                "p50": 10,
+                "p95": 30,
+                "p99": 58,
+                "max": 58
+              },
+              "file": {
+                "sampleCount": 0,
+                "windowSize": 512,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0,
+                "max": 0
+              }
+            }
+          },
+          "execution": {
+            "capacity": 4,
+            "active": 0,
+            "acquiring": 0,
+            "executing": 0,
+            "releasing": 0,
+            "queued": 0,
+            "queuedBytes": 0,
+            "activeTenants": 0,
+            "queuedTenants": 0,
+            "accepting": true,
+            "admitted": 16,
+            "completed": 16,
+            "rejected": 0,
+            "queueExpired": 0,
+            "cancelled": 0,
+            "leaseDenied": 0
+          },
+          "pool": {
+            "capacity": 4,
+            "closed": false,
+            "mode": "compiled",
+            "ready": 4,
+            "busy": 0,
+            "starting": 0,
+            "workersStarted": 4,
+            "workersRetired": 0,
+            "tasksCompleted": 16,
+            "slots": [
+              {
+                "index": 0,
+                "generation": 1,
+                "threadId": 2,
+                "state": "idle",
+                "tasksCompleted": 16,
+                "startupMs": 89.07576499999999,
+                "engineInitMs": 13.415310999999974
+              },
+              {
+                "index": 1,
+                "generation": 1,
+                "threadId": 3,
+                "state": "idle",
+                "tasksCompleted": 0,
+                "startupMs": 98.28800100000001,
+                "engineInitMs": 14.22978599999999
+              },
+              {
+                "index": 2,
+                "generation": 1,
+                "threadId": 4,
+                "state": "idle",
+                "tasksCompleted": 0,
+                "startupMs": 102.72240199999999,
+                "engineInitMs": 18.09296800000004
+              },
+              {
+                "index": 3,
+                "generation": 1,
+                "threadId": 5,
+                "state": "idle",
+                "tasksCompleted": 0,
+                "startupMs": 95.60981300000003,
+                "engineInitMs": 18.628198999999995
+              }
+            ]
+          },
+          "database": {
+            "outstanding": 0,
+            "waitingCallers": 0,
+            "limit": 256,
+            "timedOut": 0,
+            "busy": 0,
+            "failed": false,
+            "closing": false
+          },
+          "process": {
+            "rssBytes": 170508288,
+            "heapUsedBytes": 20509824,
+            "externalBytes": 5775265,
+            "cpuUserMicros": 1576003,
+            "cpuSystemMicros": 189339
+          }
+        },
+        {
+          "elapsedMs": 1025.697,
+          "version": "0.7.0",
+          "uptimeSeconds": 2.301312397,
+          "ingress": {
+            "enabled": true,
+            "stopping": false,
+            "limits": {
+              "httpInflightLimit": 64,
+              "fileTransferConcurrency": 4,
+              "globalRequestsPerMinute": 6000,
+              "sourceRequestsPerMinute": 600,
+              "sourceKeysLimit": 4096
+            },
+            "inflight": {
+              "http": 1,
+              "file": 0
+            },
+            "peaks": {
+              "http": 32,
+              "file": 0
+            },
+            "requests": 113,
+            "accepted": 113,
+            "completed": 112,
+            "rejected": {
+              "INGRESS_RATE_LIMITED": 0,
+              "INGRESS_SOURCE_LIMIT": 0,
+              "HTTP_BUSY": 0,
+              "FILE_TRANSFER_BUSY": 0,
+              "SERVICE_STOPPING": 0
+            },
+            "responses": {
+              "informational": 0,
+              "success": 83,
+              "redirect": 0,
+              "clientError": 0,
+              "serverError": 29,
+              "disconnected": 0
+            },
+            "rateSources": 1,
+            "latencyMs": {
+              "http": {
+                "sampleCount": 112,
+                "windowSize": 512,
+                "p50": 24,
+                "p95": 164,
+                "p99": 180,
+                "max": 187
+              },
+              "file": {
+                "sampleCount": 0,
+                "windowSize": 512,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0,
+                "max": 0
+              }
+            }
+          },
+          "execution": {
+            "capacity": 4,
+            "active": 1,
+            "acquiring": 0,
+            "executing": 0,
+            "releasing": 1,
+            "queued": 0,
+            "queuedBytes": 0,
+            "activeTenants": 1,
+            "queuedTenants": 0,
+            "accepting": true,
+            "admitted": 51,
+            "completed": 50,
+            "rejected": 29,
+            "queueExpired": 0,
+            "cancelled": 0,
+            "leaseDenied": 0
+          },
+          "pool": {
+            "capacity": 4,
+            "closed": false,
+            "mode": "compiled",
+            "ready": 4,
+            "busy": 0,
+            "starting": 0,
+            "workersStarted": 4,
+            "workersRetired": 0,
+            "tasksCompleted": 51,
+            "slots": [
+              {
+                "index": 0,
+                "generation": 1,
+                "threadId": 2,
+                "state": "idle",
+                "tasksCompleted": 44,
+                "startupMs": 89.07576499999999,
+                "engineInitMs": 13.415310999999974
+              },
+              {
+                "index": 1,
+                "generation": 1,
+                "threadId": 3,
+                "state": "idle",
+                "tasksCompleted": 3,
+                "startupMs": 98.28800100000001,
+                "engineInitMs": 14.22978599999999
+              },
+              {
+                "index": 2,
+                "generation": 1,
+                "threadId": 4,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 102.72240199999999,
+                "engineInitMs": 18.09296800000004
+              },
+              {
+                "index": 3,
+                "generation": 1,
+                "threadId": 5,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 95.60981300000003,
+                "engineInitMs": 18.628198999999995
+              }
+            ]
+          },
+          "database": {
+            "outstanding": 1,
+            "waitingCallers": 1,
+            "limit": 256,
+            "timedOut": 0,
+            "busy": 0,
+            "failed": false,
+            "closing": false
+          },
+          "process": {
+            "rssBytes": 250732544,
+            "heapUsedBytes": 24560672,
+            "externalBytes": 5711644,
+            "cpuUserMicros": 2743968,
+            "cpuSystemMicros": 326120
+          }
+        },
+        {
+          "elapsedMs": 2027.946,
+          "version": "0.7.0",
+          "uptimeSeconds": 3.303676577,
+          "ingress": {
+            "enabled": true,
+            "stopping": false,
+            "limits": {
+              "httpInflightLimit": 64,
+              "fileTransferConcurrency": 4,
+              "globalRequestsPerMinute": 6000,
+              "sourceRequestsPerMinute": 600,
+              "sourceKeysLimit": 4096
+            },
+            "inflight": {
+              "http": 0,
+              "file": 0
+            },
+            "peaks": {
+              "http": 32,
+              "file": 0
+            },
+            "requests": 145,
+            "accepted": 145,
+            "completed": 145,
+            "rejected": {
+              "INGRESS_RATE_LIMITED": 0,
+              "INGRESS_SOURCE_LIMIT": 0,
+              "HTTP_BUSY": 0,
+              "FILE_TRANSFER_BUSY": 0,
+              "SERVICE_STOPPING": 0
+            },
+            "responses": {
+              "informational": 0,
+              "success": 116,
+              "redirect": 0,
+              "clientError": 0,
+              "serverError": 29,
+              "disconnected": 0
+            },
+            "rateSources": 1,
+            "latencyMs": {
+              "http": {
+                "sampleCount": 145,
+                "windowSize": 512,
+                "p50": 24,
+                "p95": 124,
+                "p99": 180,
+                "max": 187
+              },
+              "file": {
+                "sampleCount": 0,
+                "windowSize": 512,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0,
+                "max": 0
+              }
+            }
+          },
+          "execution": {
+            "capacity": 4,
+            "active": 0,
+            "acquiring": 0,
+            "executing": 0,
+            "releasing": 0,
+            "queued": 0,
+            "queuedBytes": 0,
+            "activeTenants": 0,
+            "queuedTenants": 0,
+            "accepting": true,
+            "admitted": 83,
+            "completed": 83,
+            "rejected": 29,
+            "queueExpired": 0,
+            "cancelled": 0,
+            "leaseDenied": 0
+          },
+          "pool": {
+            "capacity": 4,
+            "closed": false,
+            "mode": "compiled",
+            "ready": 4,
+            "busy": 0,
+            "starting": 0,
+            "workersStarted": 4,
+            "workersRetired": 0,
+            "tasksCompleted": 83,
+            "slots": [
+              {
+                "index": 0,
+                "generation": 1,
+                "threadId": 2,
+                "state": "idle",
+                "tasksCompleted": 76,
+                "startupMs": 89.07576499999999,
+                "engineInitMs": 13.415310999999974
+              },
+              {
+                "index": 1,
+                "generation": 1,
+                "threadId": 3,
+                "state": "idle",
+                "tasksCompleted": 3,
+                "startupMs": 98.28800100000001,
+                "engineInitMs": 14.22978599999999
+              },
+              {
+                "index": 2,
+                "generation": 1,
+                "threadId": 4,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 102.72240199999999,
+                "engineInitMs": 18.09296800000004
+              },
+              {
+                "index": 3,
+                "generation": 1,
+                "threadId": 5,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 95.60981300000003,
+                "engineInitMs": 18.628198999999995
+              }
+            ]
+          },
+          "database": {
+            "outstanding": 0,
+            "waitingCallers": 0,
+            "limit": 256,
+            "timedOut": 0,
+            "busy": 0,
+            "failed": false,
+            "closing": false
+          },
+          "process": {
+            "rssBytes": 254009344,
+            "heapUsedBytes": 21003088,
+            "externalBytes": 5662808,
+            "cpuUserMicros": 3345726,
+            "cpuSystemMicros": 380845
+          }
+        },
+        {
+          "elapsedMs": 3030.835,
+          "version": "0.7.0",
+          "uptimeSeconds": 4.30601728,
+          "ingress": {
+            "enabled": true,
+            "stopping": false,
+            "limits": {
+              "httpInflightLimit": 64,
+              "fileTransferConcurrency": 4,
+              "globalRequestsPerMinute": 6000,
+              "sourceRequestsPerMinute": 600,
+              "sourceKeysLimit": 4096
+            },
+            "inflight": {
+              "http": 0,
+              "file": 0
+            },
+            "peaks": {
+              "http": 32,
+              "file": 0
+            },
+            "requests": 177,
+            "accepted": 177,
+            "completed": 177,
+            "rejected": {
+              "INGRESS_RATE_LIMITED": 0,
+              "INGRESS_SOURCE_LIMIT": 0,
+              "HTTP_BUSY": 0,
+              "FILE_TRANSFER_BUSY": 0,
+              "SERVICE_STOPPING": 0
+            },
+            "responses": {
+              "informational": 0,
+              "success": 148,
+              "redirect": 0,
+              "clientError": 0,
+              "serverError": 29,
+              "disconnected": 0
+            },
+            "rateSources": 1,
+            "latencyMs": {
+              "http": {
+                "sampleCount": 177,
+                "windowSize": 512,
+                "p50": 23,
+                "p95": 123,
+                "p99": 180,
+                "max": 187
+              },
+              "file": {
+                "sampleCount": 0,
+                "windowSize": 512,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0,
+                "max": 0
+              }
+            }
+          },
+          "execution": {
+            "capacity": 4,
+            "active": 0,
+            "acquiring": 0,
+            "executing": 0,
+            "releasing": 0,
+            "queued": 0,
+            "queuedBytes": 0,
+            "activeTenants": 0,
+            "queuedTenants": 0,
+            "accepting": true,
+            "admitted": 115,
+            "completed": 115,
+            "rejected": 29,
+            "queueExpired": 0,
+            "cancelled": 0,
+            "leaseDenied": 0
+          },
+          "pool": {
+            "capacity": 4,
+            "closed": false,
+            "mode": "compiled",
+            "ready": 4,
+            "busy": 0,
+            "starting": 0,
+            "workersStarted": 4,
+            "workersRetired": 0,
+            "tasksCompleted": 115,
+            "slots": [
+              {
+                "index": 0,
+                "generation": 1,
+                "threadId": 2,
+                "state": "idle",
+                "tasksCompleted": 108,
+                "startupMs": 89.07576499999999,
+                "engineInitMs": 13.415310999999974
+              },
+              {
+                "index": 1,
+                "generation": 1,
+                "threadId": 3,
+                "state": "idle",
+                "tasksCompleted": 3,
+                "startupMs": 98.28800100000001,
+                "engineInitMs": 14.22978599999999
+              },
+              {
+                "index": 2,
+                "generation": 1,
+                "threadId": 4,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 102.72240199999999,
+                "engineInitMs": 18.09296800000004
+              },
+              {
+                "index": 3,
+                "generation": 1,
+                "threadId": 5,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 95.60981300000003,
+                "engineInitMs": 18.628198999999995
+              }
+            ]
+          },
+          "database": {
+            "outstanding": 0,
+            "waitingCallers": 0,
+            "limit": 256,
+            "timedOut": 0,
+            "busy": 0,
+            "failed": false,
+            "closing": false
+          },
+          "process": {
+            "rssBytes": 256499712,
+            "heapUsedBytes": 18806200,
+            "externalBytes": 5604001,
+            "cpuUserMicros": 3945351,
+            "cpuSystemMicros": 448397
+          }
+        },
+        {
+          "elapsedMs": 4033.51,
+          "version": "0.7.0",
+          "uptimeSeconds": 5.308787114,
+          "ingress": {
+            "enabled": true,
+            "stopping": false,
+            "limits": {
+              "httpInflightLimit": 64,
+              "fileTransferConcurrency": 4,
+              "globalRequestsPerMinute": 6000,
+              "sourceRequestsPerMinute": 600,
+              "sourceKeysLimit": 4096
+            },
+            "inflight": {
+              "http": 0,
+              "file": 0
+            },
+            "peaks": {
+              "http": 32,
+              "file": 0
+            },
+            "requests": 209,
+            "accepted": 209,
+            "completed": 209,
+            "rejected": {
+              "INGRESS_RATE_LIMITED": 0,
+              "INGRESS_SOURCE_LIMIT": 0,
+              "HTTP_BUSY": 0,
+              "FILE_TRANSFER_BUSY": 0,
+              "SERVICE_STOPPING": 0
+            },
+            "responses": {
+              "informational": 0,
+              "success": 180,
+              "redirect": 0,
+              "clientError": 0,
+              "serverError": 29,
+              "disconnected": 0
+            },
+            "rateSources": 1,
+            "latencyMs": {
+              "http": {
+                "sampleCount": 209,
+                "windowSize": 512,
+                "p50": 23,
+                "p95": 119,
+                "p99": 169,
+                "max": 187
+              },
+              "file": {
+                "sampleCount": 0,
+                "windowSize": 512,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0,
+                "max": 0
+              }
+            }
+          },
+          "execution": {
+            "capacity": 4,
+            "active": 0,
+            "acquiring": 0,
+            "executing": 0,
+            "releasing": 0,
+            "queued": 0,
+            "queuedBytes": 0,
+            "activeTenants": 0,
+            "queuedTenants": 0,
+            "accepting": true,
+            "admitted": 147,
+            "completed": 147,
+            "rejected": 29,
+            "queueExpired": 0,
+            "cancelled": 0,
+            "leaseDenied": 0
+          },
+          "pool": {
+            "capacity": 4,
+            "closed": false,
+            "mode": "compiled",
+            "ready": 4,
+            "busy": 0,
+            "starting": 0,
+            "workersStarted": 4,
+            "workersRetired": 0,
+            "tasksCompleted": 147,
+            "slots": [
+              {
+                "index": 0,
+                "generation": 1,
+                "threadId": 2,
+                "state": "idle",
+                "tasksCompleted": 140,
+                "startupMs": 89.07576499999999,
+                "engineInitMs": 13.415310999999974
+              },
+              {
+                "index": 1,
+                "generation": 1,
+                "threadId": 3,
+                "state": "idle",
+                "tasksCompleted": 3,
+                "startupMs": 98.28800100000001,
+                "engineInitMs": 14.22978599999999
+              },
+              {
+                "index": 2,
+                "generation": 1,
+                "threadId": 4,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 102.72240199999999,
+                "engineInitMs": 18.09296800000004
+              },
+              {
+                "index": 3,
+                "generation": 1,
+                "threadId": 5,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 95.60981300000003,
+                "engineInitMs": 18.628198999999995
+              }
+            ]
+          },
+          "database": {
+            "outstanding": 0,
+            "waitingCallers": 0,
+            "limit": 256,
+            "timedOut": 0,
+            "busy": 0,
+            "failed": false,
+            "closing": false
+          },
+          "process": {
+            "rssBytes": 259383296,
+            "heapUsedBytes": 25996048,
+            "externalBytes": 5672193,
+            "cpuUserMicros": 4585219,
+            "cpuSystemMicros": 465644
+          }
+        },
+        {
+          "elapsedMs": 5035.017,
+          "version": "0.7.0",
+          "uptimeSeconds": 6.310672855,
+          "ingress": {
+            "enabled": true,
+            "stopping": false,
+            "limits": {
+              "httpInflightLimit": 64,
+              "fileTransferConcurrency": 4,
+              "globalRequestsPerMinute": 6000,
+              "sourceRequestsPerMinute": 600,
+              "sourceKeysLimit": 4096
+            },
+            "inflight": {
+              "http": 1,
+              "file": 0
+            },
+            "peaks": {
+              "http": 32,
+              "file": 0
+            },
+            "requests": 242,
+            "accepted": 242,
+            "completed": 241,
+            "rejected": {
+              "INGRESS_RATE_LIMITED": 0,
+              "INGRESS_SOURCE_LIMIT": 0,
+              "HTTP_BUSY": 0,
+              "FILE_TRANSFER_BUSY": 0,
+              "SERVICE_STOPPING": 0
+            },
+            "responses": {
+              "informational": 0,
+              "success": 212,
+              "redirect": 0,
+              "clientError": 0,
+              "serverError": 29,
+              "disconnected": 0
+            },
+            "rateSources": 1,
+            "latencyMs": {
+              "http": {
+                "sampleCount": 241,
+                "windowSize": 512,
+                "p50": 23,
+                "p95": 118,
+                "p99": 169,
+                "max": 187
+              },
+              "file": {
+                "sampleCount": 0,
+                "windowSize": 512,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0,
+                "max": 0
+              }
+            }
+          },
+          "execution": {
+            "capacity": 4,
+            "active": 0,
+            "acquiring": 0,
+            "executing": 0,
+            "releasing": 0,
+            "queued": 0,
+            "queuedBytes": 0,
+            "activeTenants": 0,
+            "queuedTenants": 0,
+            "accepting": true,
+            "admitted": 179,
+            "completed": 179,
+            "rejected": 29,
+            "queueExpired": 0,
+            "cancelled": 0,
+            "leaseDenied": 0
+          },
+          "pool": {
+            "capacity": 4,
+            "closed": false,
+            "mode": "compiled",
+            "ready": 4,
+            "busy": 0,
+            "starting": 0,
+            "workersStarted": 4,
+            "workersRetired": 0,
+            "tasksCompleted": 179,
+            "slots": [
+              {
+                "index": 0,
+                "generation": 1,
+                "threadId": 2,
+                "state": "idle",
+                "tasksCompleted": 172,
+                "startupMs": 89.07576499999999,
+                "engineInitMs": 13.415310999999974
+              },
+              {
+                "index": 1,
+                "generation": 1,
+                "threadId": 3,
+                "state": "idle",
+                "tasksCompleted": 3,
+                "startupMs": 98.28800100000001,
+                "engineInitMs": 14.22978599999999
+              },
+              {
+                "index": 2,
+                "generation": 1,
+                "threadId": 4,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 102.72240199999999,
+                "engineInitMs": 18.09296800000004
+              },
+              {
+                "index": 3,
+                "generation": 1,
+                "threadId": 5,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 95.60981300000003,
+                "engineInitMs": 18.628198999999995
+              }
+            ]
+          },
+          "database": {
+            "outstanding": 1,
+            "waitingCallers": 1,
+            "limit": 256,
+            "timedOut": 0,
+            "busy": 0,
+            "failed": false,
+            "closing": false
+          },
+          "process": {
+            "rssBytes": 266592256,
+            "heapUsedBytes": 21167448,
+            "externalBytes": 5608712,
+            "cpuUserMicros": 5230609,
+            "cpuSystemMicros": 502335
+          }
+        },
+        {
+          "elapsedMs": 6037.382,
+          "version": "0.7.0",
+          "uptimeSeconds": 7.312555107,
+          "ingress": {
+            "enabled": true,
+            "stopping": false,
+            "limits": {
+              "httpInflightLimit": 64,
+              "fileTransferConcurrency": 4,
+              "globalRequestsPerMinute": 6000,
+              "sourceRequestsPerMinute": 600,
+              "sourceKeysLimit": 4096
+            },
+            "inflight": {
+              "http": 2,
+              "file": 0
+            },
+            "peaks": {
+              "http": 32,
+              "file": 0
+            },
+            "requests": 274,
+            "accepted": 274,
+            "completed": 272,
+            "rejected": {
+              "INGRESS_RATE_LIMITED": 0,
+              "INGRESS_SOURCE_LIMIT": 0,
+              "HTTP_BUSY": 0,
+              "FILE_TRANSFER_BUSY": 0,
+              "SERVICE_STOPPING": 0
+            },
+            "responses": {
+              "informational": 0,
+              "success": 243,
+              "redirect": 0,
+              "clientError": 0,
+              "serverError": 29,
+              "disconnected": 0
+            },
+            "rateSources": 1,
+            "latencyMs": {
+              "http": {
+                "sampleCount": 272,
+                "windowSize": 512,
+                "p50": 23,
+                "p95": 117,
+                "p99": 169,
+                "max": 187
+              },
+              "file": {
+                "sampleCount": 0,
+                "windowSize": 512,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0,
+                "max": 0
+              }
+            }
+          },
+          "execution": {
+            "capacity": 4,
+            "active": 1,
+            "acquiring": 0,
+            "executing": 1,
+            "releasing": 0,
+            "queued": 0,
+            "queuedBytes": 0,
+            "activeTenants": 1,
+            "queuedTenants": 0,
+            "accepting": true,
+            "admitted": 211,
+            "completed": 210,
+            "rejected": 29,
+            "queueExpired": 0,
+            "cancelled": 0,
+            "leaseDenied": 0
+          },
+          "pool": {
+            "capacity": 4,
+            "closed": false,
+            "mode": "compiled",
+            "ready": 4,
+            "busy": 1,
+            "starting": 0,
+            "workersStarted": 5,
+            "workersRetired": 1,
+            "tasksCompleted": 210,
+            "slots": [
+              {
+                "index": 1,
+                "generation": 1,
+                "threadId": 3,
+                "state": "idle",
+                "tasksCompleted": 6,
+                "startupMs": 98.28800100000001,
+                "engineInitMs": 14.22978599999999
+              },
+              {
+                "index": 2,
+                "generation": 1,
+                "threadId": 4,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 102.72240199999999,
+                "engineInitMs": 18.09296800000004
+              },
+              {
+                "index": 3,
+                "generation": 1,
+                "threadId": 5,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 95.60981300000003,
+                "engineInitMs": 18.628198999999995
+              },
+              {
+                "index": 0,
+                "generation": 2,
+                "threadId": 6,
+                "state": "busy",
+                "tasksCompleted": 0,
+                "startupMs": 116.79981700000008,
+                "engineInitMs": 12.035699000000022
+              }
+            ]
+          },
+          "database": {
+            "outstanding": 1,
+            "waitingCallers": 1,
+            "limit": 256,
+            "timedOut": 0,
+            "busy": 0,
+            "failed": false,
+            "closing": false
+          },
+          "process": {
+            "rssBytes": 253698048,
+            "heapUsedBytes": 28173168,
+            "externalBytes": 5676788,
+            "cpuUserMicros": 6002731,
+            "cpuSystemMicros": 544304
+          }
+        },
+        {
+          "elapsedMs": 7040.952,
+          "version": "0.7.0",
+          "uptimeSeconds": 8.315558179,
+          "ingress": {
+            "enabled": true,
+            "stopping": false,
+            "limits": {
+              "httpInflightLimit": 64,
+              "fileTransferConcurrency": 4,
+              "globalRequestsPerMinute": 6000,
+              "sourceRequestsPerMinute": 600,
+              "sourceKeysLimit": 4096
+            },
+            "inflight": {
+              "http": 1,
+              "file": 0
+            },
+            "peaks": {
+              "http": 32,
+              "file": 0
+            },
+            "requests": 306,
+            "accepted": 306,
+            "completed": 305,
+            "rejected": {
+              "INGRESS_RATE_LIMITED": 0,
+              "INGRESS_SOURCE_LIMIT": 0,
+              "HTTP_BUSY": 0,
+              "FILE_TRANSFER_BUSY": 0,
+              "SERVICE_STOPPING": 0
+            },
+            "responses": {
+              "informational": 0,
+              "success": 276,
+              "redirect": 0,
+              "clientError": 0,
+              "serverError": 29,
+              "disconnected": 0
+            },
+            "rateSources": 1,
+            "latencyMs": {
+              "http": {
+                "sampleCount": 305,
+                "windowSize": 512,
+                "p50": 23,
+                "p95": 116,
+                "p99": 169,
+                "max": 187
+              },
+              "file": {
+                "sampleCount": 0,
+                "windowSize": 512,
+                "p50": 0,
+                "p95": 0,
+                "p99": 0,
+                "max": 0
+              }
+            }
+          },
+          "execution": {
+            "capacity": 4,
+            "active": 1,
+            "acquiring": 1,
+            "executing": 0,
+            "releasing": 0,
+            "queued": 0,
+            "queuedBytes": 0,
+            "activeTenants": 1,
+            "queuedTenants": 0,
+            "accepting": true,
+            "admitted": 243,
+            "completed": 243,
+            "rejected": 29,
+            "queueExpired": 0,
+            "cancelled": 0,
+            "leaseDenied": 0
+          },
+          "pool": {
+            "capacity": 4,
+            "closed": false,
+            "mode": "compiled",
+            "ready": 4,
+            "busy": 0,
+            "starting": 0,
+            "workersStarted": 5,
+            "workersRetired": 1,
+            "tasksCompleted": 243,
+            "slots": [
+              {
+                "index": 1,
+                "generation": 1,
+                "threadId": 3,
+                "state": "idle",
+                "tasksCompleted": 8,
+                "startupMs": 98.28800100000001,
+                "engineInitMs": 14.22978599999999
+              },
+              {
+                "index": 2,
+                "generation": 1,
+                "threadId": 4,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 102.72240199999999,
+                "engineInitMs": 18.09296800000004
+              },
+              {
+                "index": 3,
+                "generation": 1,
+                "threadId": 5,
+                "state": "idle",
+                "tasksCompleted": 2,
+                "startupMs": 95.60981300000003,
+                "engineInitMs": 18.628198999999995
+              },
+              {
+                "index": 0,
+                "generation": 2,
+                "threadId": 6,
+                "state": "idle",
+                "tasksCompleted": 31,
+                "startupMs": 116.79981700000008,
+                "engineInitMs": 12.035699000000022
+              }
+            ]
+          },
+          "database": {
+            "outstanding": 1,
+            "waitingCallers": 1,
+            "limit": 256,
+            "timedOut": 0,
+            "busy": 0,
+            "failed": false,
+            "closing": false
+          },
+          "process": {
+            "rssBytes": 275062784,
+            "heapUsedBytes": 24578016,
+            "externalBytes": 5627013,
+            "cpuUserMicros": 6751627,
+            "cpuSystemMicros": 627344
+          }
+        }
+      ]
+    }
+  }
+}

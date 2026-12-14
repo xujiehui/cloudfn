@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.openai/
+.cloudfn-build-*/
+.preview-*/
+*.zip
+*.tar.gz
+*.log
+.DS_Store
+

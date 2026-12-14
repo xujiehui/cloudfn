@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>云函数上传 · CloudFn Lite</title>
+  <link rel="icon" href="/favicon.svg?v=cf-a1" type="image/svg+xml">
+  <link rel="icon" href="/brand/favicon-32.png?v=cf-a1" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=cf-a1">
+  <link rel="stylesheet" href="/examples/function-upload.css">
+  <script type="module" src="/examples/function-upload.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar"><a class="brand" href="/" aria-label="CloudFn Lite 控制台"><img class="brand-mark" src="/brand/cloudfn-mark.svg" width="34" height="34" alt=""><span class="brand-name">CloudFn <span>Lite</span></span></a><a class="back" href="/">返回控制台 <span aria-hidden="true">↗</span></a></header>
+    <section class="intro"><span class="eyebrow">FUNCTION-LED FILE UPLOADS · V0.6</span><h1>让云函数管理每一次上传。</h1><p>函数创建会话，浏览器发送文件，函数确认完成并保存业务引用。<br>全过程使用当前登录身份，文件字节直接交给平台保存。</p><span class="private-badge">私有访问 · 同源登录</span></section>
+    <aside class="setup"><strong>先发布你的上传函数</strong><p>在控制台新建 <code>file-upload</code>，选择“文件上传”模板并发布，再返回这里。此演示不会替你创建函数、修改源码或发布版本。</p><a href="/">打开控制台</a></aside>
+    <div class="columns">
+      <section class="card upload-card" aria-labelledby="upload-title">
+        <div class="card-heading"><div><span class="section-label">01 / UPLOAD</span><h2 id="upload-title">选择目标与文件</h2></div><span class="production-badge">生产环境</span></div>
+        <form id="upload-form">
+          <label for="tenant-id">工作空间 ID</label><input id="tenant-id" name="tenantId" maxlength="128" pattern="[A-Za-z0-9_-]{1,128}" autocomplete="off" placeholder="从控制台的工作空间页面复制" required>
+          <label for="tenant-slug">工作空间访问标识</label><input id="tenant-slug" name="tenantSlug" minlength="3" maxlength="48" pattern="[a-z][a-z0-9-]{2,47}" autocomplete="off" placeholder="例如 product-team" required>
+          <label for="function-name">已发布的函数名</label><div class="endpoint-input"><span id="endpoint-prefix">/t/…/f/</span><input id="function-name" name="functionName" value="file-upload" minlength="2" maxlength="48" pattern="[a-z][a-z0-9-]{1,47}" autocomplete="off" required></div>
+          <p class="hint">从控制台打开此演示会自动填写工作空间。HTTP 调用固定使用 production，需要生产执行权限；目标在本次尝试中保持固定。</p>
+          <div class="file-picker"><label for="source-file"><span class="file-symbol" aria-hidden="true">↑</span><strong>选择一个图片或附件</strong><span>最大 10 MiB · 原始字节上传</span></label><input id="source-file" type="file"><p id="file-summary">尚未选择文件</p></div>
+          <label class="confirmation"><input id="production-confirm" type="checkbox"><span>我确认将文件上传到上述函数的<strong>生产环境</strong>，并保存文件引用。</span></label>
+          <div class="primary-actions"><button id="start-upload" class="button primary" type="submit">开始上传</button><button id="stop-transfer" class="button secondary" type="button" disabled>停止传输</button></div>
+        </form>
+        <div class="steps" aria-label="上传阶段"><div data-stage="creating"><b>1</b><span>创建会话</span></div><div data-stage="uploading"><b>2</b><span>传输文件</span></div><div data-stage="completing"><b>3</b><span>确认并保存引用</span></div></div>
+        <p class="footnote">此演示使用 fetch，只显示实际阶段，不估算上传百分比。停止本地传输不等于取消服务端会话。</p>
+      </section>
+      <section class="card recovery-card" aria-labelledby="recovery-title">
+        <div class="card-heading"><div><span class="section-label">02 / RECOVERY</span><h2 id="recovery-title">保留会话，安全继续</h2></div><span id="state-badge" class="state-badge">等待操作</span></div>
+        <label for="request-id">本次 requestId</label><input id="request-id" class="mono" autocomplete="off" maxlength="128" aria-describedby="request-hint"><p id="request-hint" class="hint">同一文件、同一次尝试始终使用原 ID。网络异常时不要直接换新 ID。</p>
+        <label for="upload-id">uploadId</label><input id="upload-id" class="mono" autocomplete="off" placeholder="创建后自动显示，也可粘贴原会话 ID" maxlength="128">
+        <div class="recovery-actions"><button id="check-upload" class="button secondary" type="button" disabled>检查原会话</button><button id="complete-upload" class="button secondary" type="button" disabled>重试完成并保存引用</button><button id="cancel-upload" class="button danger" type="button" disabled>取消服务端会话</button></div>
+        <div id="status-message" class="status-message" role="status" aria-live="polite">先确认工作空间、函数和文件。也可在同一工作空间与函数中粘贴原 uploadId 检查状态。</div>
+        <div class="recovery-note"><strong>响应丢失也能继续</strong><p>PUT 丢失响应时，SDK 最多查询一次状态；确认 ready 后再正常完成。完成响应丢失时，请显式重试完成操作。所有查询和完成调用都计入函数调用额度。</p></div>
+        <button id="new-attempt" class="text-button" type="button">开始新的尝试 / 切换工作空间或函数</button>
+      </section>
+    </div>
+    <section class="card result-card" aria-labelledby="result-title"><div class="card-heading"><div><span class="section-label">03 / RESULT</span><h2 id="result-title">会话与业务记录</h2></div><button id="copy-result" class="button secondary small" type="button">复制结果</button></div><pre id="result-output" tabindex="0">尚无结果。完成后这里会显示 file、record 与 reused。</pre><p class="footnote">页面重载前请复制工作空间、函数、requestId 与 uploadId。已完成文件须到文件管理页删除；删除不会自动移除业务 JSON 中的引用。</p></section>
+    <footer><span>CloudFn Lite v0.6</span><span>10 MiB / 文件 · 2 个活动上传 / 工作空间 · 受控会话能力</span></footer>
+  </main>
+</body>
+</html>

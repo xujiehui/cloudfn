@@ -1,0 +1,27 @@
+node_modules/
+.pnpm-store/
+.sites-runtime/
+.wrangler/
+.next/
+.vinext/
+dist/
+selfhost-dist/
+sandbox-dist/
+coverage/
+outputs/
+*.tsbuildinfo
+next-env.d.ts
+*.log
+*.sqlite*
+data/
+backups/
+.env*
+.dev.vars*
+*.pem
+*.key
+.DS_Store
+# Generated from workspace packages; edit the package source instead.
+/apps/platform/public/brand/
+/apps/platform/public/cloudfn-upload.js
+/apps/platform/public/favicon.svg
+/apps/website/src/assets/brand/

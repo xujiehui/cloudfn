@@ -1,0 +1,50 @@
+# Existing installations: preserve COMPOSE_PROJECT_NAME (or --project-name)
+# so the cloudfn-data volume keeps its original Compose project prefix.
+services:
+  cloudfn:
+    build:
+      context: ../..
+      dockerfile: apps/platform/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN to a random secret of at least 32 characters}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3000}
+      EXECUTION_CONCURRENCY: ${EXECUTION_CONCURRENCY:-4}
+      EXECUTION_QUEUE_LIMIT: ${EXECUTION_QUEUE_LIMIT:-8}
+      TENANT_QUEUE_LIMIT: ${TENANT_QUEUE_LIMIT:-2}
+      EXECUTION_QUEUE_BYTES_LIMIT: ${EXECUTION_QUEUE_BYTES_LIMIT:-2097152}
+      EXECUTION_QUEUE_WAIT_MS: ${EXECUTION_QUEUE_WAIT_MS:-500}
+      INGRESS_PROTECTION_ENABLED: ${INGRESS_PROTECTION_ENABLED:-true}
+      HTTP_INFLIGHT_LIMIT: ${HTTP_INFLIGHT_LIMIT:-64}
+      HTTP_CONNECTION_LIMIT: ${HTTP_CONNECTION_LIMIT:-256}
+      HTTP_RATE_LIMIT_PER_MINUTE: ${HTTP_RATE_LIMIT_PER_MINUTE:-6000}
+      HTTP_SOURCE_RATE_LIMIT_PER_MINUTE: ${HTTP_SOURCE_RATE_LIMIT_PER_MINUTE:-600}
+      HTTP_SOURCE_KEYS_LIMIT: ${HTTP_SOURCE_KEYS_LIMIT:-4096}
+      HTTP_BODY_TIMEOUT_MS: ${HTTP_BODY_TIMEOUT_MS:-15000}
+      HTTP_BODY_IDLE_TIMEOUT_MS: ${HTTP_BODY_IDLE_TIMEOUT_MS:-5000}
+      FILE_TRANSFER_CONCURRENCY: ${FILE_TRANSFER_CONCURRENCY:-4}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
+      FILES_DIR: /data/files
+      FILE_UPLOADS_ENABLED: ${FILE_UPLOADS_ENABLED:-true}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_CLIENT_AUTH_METHOD: ${OIDC_CLIENT_AUTH_METHOD:-}
+    volumes:
+      - cloudfn-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: ${CLOUDFN_MEMORY_LIMIT:-4g}
+    cpus: ${CLOUDFN_CPU_LIMIT:-3.0}
+    stop_grace_period: 90s
+
+volumes:
+  cloudfn-data:

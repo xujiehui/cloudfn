@@ -1,0 +1,416 @@
+{
+  "schema": "cloudfn-local-performance-v1",
+  "createdAt": "2026-10-31T13:26:19.498Z",
+  "baselineCommit": "b04ea2a1b54c8bc495bb90287b11d88afda80fd3",
+  "candidate": {
+    "version": "0.5.0",
+    "state": "working tree before release commit",
+    "sourceFingerprintSha256": "78a4b7a2b83deab13b37cfbe3bb318ba52d6b3efd396f3c9362101a0daeb69d0",
+    "fingerprintFiles": [
+      "lib/sandbox-core.ts",
+      "lib/cloudflare-sandbox.ts",
+      "lib/service.ts",
+      "lib/file-service.ts",
+      "deploy/sandbox-pool.ts",
+      "sandbox-dist/sandbox-worker.mjs"
+    ]
+  },
+  "environment": {
+    "node": "v24.22.1",
+    "platform": "linux",
+    "arch": "x64",
+    "logicalCpus": 9
+  },
+  "method": {
+    "transport": "loopback HTTP",
+    "runtime": "Node self-hosted",
+    "concurrency": 2,
+    "simultaneousRequests": 1,
+    "samplesPerScenario": 30,
+    "warmupPerScenario": 5,
+    "percentile": "nearest rank",
+    "database": "isolated SQLite per version and scenario",
+    "candidateWorker": "precompiled production worker",
+    "baselineDependencies": "same installed packages; no dependency changes",
+    "executionOrder": [
+      "0.4.0/no-op",
+      "0.5.0/no-op",
+      "0.5.0/json-read",
+      "0.4.0/json-read",
+      "0.4.0/files-list",
+      "0.5.0/files-list"
+    ],
+    "caveats": [
+      "Local measurements, not hosted production latency or a service-level guarantee.",
+      "Server startup includes v0.5 worker prewarming. Publishing occurs before the first measured call.",
+      "No-op and JSON-read are tiny workloads. Files-list uses an empty namespace.",
+      "Only 35 calls per default scenario; this is not a saturation, large-log or multi-tenant benchmark.",
+      "No p99 estimate from this small sample. Baseline does not expose per-call database metrics."
+    ]
+  },
+  "results": [
+    {
+      "version": "0.4.0",
+      "scenario": "no-op",
+      "serverReadyMs": 385.703,
+      "firstAfterPublishMs": 129.241,
+      "latencyMs": {
+        "count": 30,
+        "min": 109.058,
+        "p50": 120.299,
+        "p95": 148.576,
+        "max": 192.812,
+        "mean": 123.367
+      },
+      "responseReadyMs": null,
+      "database": null,
+      "recentLogMetrics": null,
+      "successfulMeasuredResponses": 30,
+      "errors": 0,
+      "samplesMs": [
+        116.926,
+        115.398,
+        119.077,
+        115.552,
+        192.812,
+        123.578,
+        121.545,
+        121.404,
+        115.562,
+        130.965,
+        126.097,
+        120.883,
+        133.471,
+        148.576,
+        122.815,
+        121.296,
+        119.682,
+        115.458,
+        120.299,
+        118.724,
+        121.347,
+        110.577,
+        125.332,
+        129.012,
+        109.058,
+        118.75,
+        124.652,
+        115.016,
+        111.921,
+        115.24
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "scenario": "no-op",
+      "serverReadyMs": 257.282,
+      "firstAfterPublishMs": 16.779,
+      "latencyMs": {
+        "count": 30,
+        "min": 3.914,
+        "p50": 4.944,
+        "p95": 5.848,
+        "max": 9.259,
+        "mean": 5.194
+      },
+      "responseReadyMs": {
+        "count": 30,
+        "min": 2.941,
+        "p50": 3.746,
+        "p95": 4.68,
+        "max": 7.517,
+        "mean": 3.923
+      },
+      "database": {
+        "calls": [
+          3
+        ],
+        "statements": [
+          5
+        ]
+      },
+      "recentLogMetrics": {
+        "records": 30,
+        "staticCacheHits": 30,
+        "workerReused": 30,
+        "engineCold": 0
+      },
+      "successfulMeasuredResponses": 30,
+      "errors": 0,
+      "samplesMs": [
+        5.842,
+        5.745,
+        5.55,
+        5.848,
+        5.754,
+        5.551,
+        4.925,
+        4.94,
+        4.944,
+        5.172,
+        9.259,
+        5.088,
+        4.734,
+        5.307,
+        4.863,
+        5.485,
+        5.015,
+        4.631,
+        4.936,
+        5.357,
+        4.424,
+        4.677,
+        5.113,
+        4.628,
+        4.708,
+        4.289,
+        5.785,
+        4.663,
+        4.671,
+        3.914
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "scenario": "json-read",
+      "serverReadyMs": 258.56,
+      "firstAfterPublishMs": 18.908,
+      "latencyMs": {
+        "count": 30,
+        "min": 4.644,
+        "p50": 5.581,
+        "p95": 10.962,
+        "max": 11.003,
+        "mean": 5.851
+      },
+      "responseReadyMs": {
+        "count": 30,
+        "min": 3.61,
+        "p50": 4.255,
+        "p95": 8.519,
+        "max": 9.278,
+        "mean": 4.536
+      },
+      "database": {
+        "calls": [
+          4
+        ],
+        "statements": [
+          6
+        ]
+      },
+      "recentLogMetrics": {
+        "records": 30,
+        "staticCacheHits": 30,
+        "workerReused": 30,
+        "engineCold": 0
+      },
+      "successfulMeasuredResponses": 30,
+      "errors": 0,
+      "samplesMs": [
+        6.201,
+        6.05,
+        11.003,
+        10.962,
+        6.183,
+        6.013,
+        5.414,
+        4.921,
+        5.251,
+        5.034,
+        4.91,
+        4.808,
+        5.693,
+        4.832,
+        5.145,
+        5.614,
+        5.799,
+        5.581,
+        4.747,
+        5.166,
+        4.644,
+        5.712,
+        5.093,
+        6.449,
+        6.274,
+        4.657,
+        5.649,
+        5.362,
+        5.939,
+        6.43
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "scenario": "json-read",
+      "serverReadyMs": 198.365,
+      "firstAfterPublishMs": 119.116,
+      "latencyMs": {
+        "count": 30,
+        "min": 111.234,
+        "p50": 123.752,
+        "p95": 154.004,
+        "max": 181.451,
+        "mean": 128.632
+      },
+      "responseReadyMs": null,
+      "database": null,
+      "recentLogMetrics": null,
+      "successfulMeasuredResponses": 30,
+      "errors": 0,
+      "samplesMs": [
+        123.624,
+        120.728,
+        126.869,
+        122.294,
+        123.458,
+        133.413,
+        128.614,
+        122.502,
+        128.395,
+        137.322,
+        132.736,
+        112.854,
+        123.752,
+        137.619,
+        130.537,
+        128.225,
+        143.018,
+        126.194,
+        154.004,
+        149.843,
+        181.451,
+        120.058,
+        146.939,
+        114.353,
+        115.52,
+        123.34,
+        112.045,
+        112.154,
+        111.234,
+        115.859
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "scenario": "files-list",
+      "serverReadyMs": 188.002,
+      "firstAfterPublishMs": 117.911,
+      "latencyMs": {
+        "count": 30,
+        "min": 108.565,
+        "p50": 117.174,
+        "p95": 126.313,
+        "max": 126.818,
+        "mean": 118.786
+      },
+      "responseReadyMs": null,
+      "database": null,
+      "recentLogMetrics": null,
+      "successfulMeasuredResponses": 30,
+      "errors": 0,
+      "samplesMs": [
+        126.313,
+        121.066,
+        115.39,
+        108.565,
+        122.595,
+        114.822,
+        120.489,
+        120.279,
+        115.611,
+        126.142,
+        125.276,
+        124.412,
+        123.882,
+        116.547,
+        115.948,
+        113.134,
+        126.818,
+        118.583,
+        113.713,
+        119.04,
+        116.731,
+        121.666,
+        116.582,
+        117.098,
+        117.174,
+        115.804,
+        122.85,
+        113.699,
+        113.388,
+        119.952
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "scenario": "files-list",
+      "serverReadyMs": 261.137,
+      "firstAfterPublishMs": 19.722,
+      "latencyMs": {
+        "count": 30,
+        "min": 5.167,
+        "p50": 5.901,
+        "p95": 7.505,
+        "max": 8.435,
+        "mean": 6.036
+      },
+      "responseReadyMs": {
+        "count": 30,
+        "min": 4.063,
+        "p50": 4.548,
+        "p95": 6.275,
+        "max": 6.549,
+        "mean": 4.724
+      },
+      "database": {
+        "calls": [
+          4
+        ],
+        "statements": [
+          6
+        ]
+      },
+      "recentLogMetrics": {
+        "records": 30,
+        "staticCacheHits": 30,
+        "workerReused": 30,
+        "engineCold": 0
+      },
+      "successfulMeasuredResponses": 30,
+      "errors": 0,
+      "samplesMs": [
+        6.699,
+        6.299,
+        5.573,
+        6.101,
+        6.419,
+        6.26,
+        6.224,
+        6.297,
+        5.355,
+        6.635,
+        6.037,
+        5.688,
+        5.852,
+        7.505,
+        5.736,
+        5.167,
+        5.752,
+        8.435,
+        5.63,
+        5.345,
+        5.694,
+        5.501,
+        5.277,
+        6.036,
+        5.38,
+        5.524,
+        6.703,
+        5.901,
+        6.118,
+        5.942
+      ]
+    }
+  ]
+}

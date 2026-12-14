@@ -1,0 +1,1 @@
+ALTER TABLE `functions` ADD `revision` integer DEFAULT 0 NOT NULL;

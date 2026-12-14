@@ -1,0 +1,99 @@
+# Example for a host running Nginx directly.
+# 1. The requested website domain is cloudfn.cn; configure its DNS first.
+# 2. Put dist/ CONTENTS in /var/www/cloudfn.
+# 3. Install a valid certificate before enabling this file.
+# 4. Include the file inside nginx.conf's http {} block; run nginx -t.
+# This is an alternative to the container's default.conf, not an extra include
+# inside that server block.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name cloudfn.cn;
+    root /var/www/cloudfn;
+    autoindex off;
+    server_tokens off;
+
+    if ($request_method !~ ^(GET|HEAD)$) {
+        return 405;
+    }
+
+    # Keep the validation path available for certificate renewal if needed.
+    location /.well-known/acme-challenge/ {
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://cloudfn.cn$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name cloudfn.cn;
+
+    ssl_certificate /etc/nginx/ssl/cloudfn.cn/fullchain.pem;
+    ssl_certificate_key /etc/nginx/ssl/cloudfn.cn/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:CLOUDFN_STATIC_TLS:10m;
+    ssl_session_timeout 1d;
+
+    root /var/www/cloudfn;
+    index index.html;
+    charset utf-8;
+    autoindex off;
+    server_tokens off;
+    etag on;
+
+    access_log /var/log/nginx/cloudfn-access.log combined;
+    error_log /var/log/nginx/cloudfn-error.log warn;
+
+    if ($request_method !~ ^(GET|HEAD)$) {
+        return 405;
+    }
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; object-src 'none'" always;
+
+    error_page 404 /404.html;
+
+    location = /404.html {
+        internal;
+        expires -1;
+    }
+
+    location /.well-known/ {
+        try_files $uri =404;
+        expires -1;
+    }
+
+    location ~ /\.(?!well-known(?:/|$)) {
+        return 404;
+    }
+
+    location ~* ^/(?:src|scripts|deployment|docs)(?:/|$) {
+        return 404;
+    }
+
+    location ~* ^/(?:site\.config\.json|package(?:-lock)?\.json|pnpm-(?:lock|workspace)\.yaml|Dockerfile|compose\.ya?ml|README(?:\.[^/]*)?)$ {
+        return 404;
+    }
+
+    location ~* \.map$ {
+        return 404;
+    }
+
+    location ~* \.(?:css|js|svg|png|jpe?g|webp|ico|woff2?)$ {
+        try_files $uri =404;
+        expires 1h;
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+        expires -1;
+    }
+}
+

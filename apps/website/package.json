@@ -1,0 +1,20 @@
+{
+  "name": "@cloudfn/website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "cloudfn.cn 静态官网工作区，使用共享 CloudFn 品牌资源。",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "release": "node scripts/build.mjs --strict && node scripts/check.mjs",
+    "preview": "node scripts/preview.mjs",
+    "dev": "node scripts/build.mjs && node scripts/preview.mjs"
+  },
+  "dependencies": {
+    "@cloudfn/brand": "workspace:*"
+  }
+}

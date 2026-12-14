@@ -1,0 +1,1 @@
+throw new Error("PRIVATE_BOOT_FAILURE_SENTINEL");

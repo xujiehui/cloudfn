@@ -1,0 +1,28 @@
+{
+  "name": "@cloudfn/brand",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CloudFn Lite 方案 A 品牌资源与构建时资源路径。",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "import": "./index.mjs"
+    },
+    "./assets/*": "./assets/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "assets/",
+    "index.mjs",
+    "index.d.mts",
+    "scripts/check.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "check": "node scripts/check.mjs"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "site": {
+    "name": "CloudFn Lite",
+    "title": "CloudFn Lite · 轻量云函数服务",
+    "description": "CloudFn Lite 项目介绍、技术文档与联系信息。",
+    "url": "https://cloudfn.cn",
+    "updatedAt": "2026-12-12"
+  },
+  "operator": {
+    "name": "",
+    "email": "",
+    "phone": "",
+    "region": ""
+  },
+  "filing": {
+    "icp": {
+      "number": "",
+      "url": "https://beian.miit.gov.cn/"
+    },
+    "police": {
+      "number": "",
+      "url": "",
+      "icon": ""
+    }
+  }
+}
+

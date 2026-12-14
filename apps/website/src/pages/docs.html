@@ -1,0 +1,176 @@
+<section class="page-hero container">
+  <p class="eyebrow">DEVELOPER GUIDE</p>
+  <h1>从第一行函数，<br>到一次可靠的调用。</h1>
+  <p class="lead">了解 CloudFn Lite 的函数协议、数据与文件能力，以及工作空间和自托管的基本用法。</p>
+</section>
+
+<div class="content-section container reading-layout">
+  <aside class="toc" aria-label="文档目录">
+    <p class="section-kicker">文档目录</p>
+    <nav>
+      <a href="#quickstart">快速开始</a>
+      <a href="#functions">函数与版本</a>
+      <a href="#storage">业务数据</a>
+      <a href="#files">文件上传</a>
+      <a href="#workspaces">工作空间与权限</a>
+      <a href="#deployment">自托管概览</a>
+      <a href="#limits">运行范围</a>
+    </nav>
+  </aside>
+
+  <article class="prose">
+    <div class="note">
+      <p class="note-title">关于这份文档</p>
+      <p>内容依据 CloudFn Lite v0.7.0 的功能与协议整理。代码示例需要在已部署的 CloudFn Lite 平台中运行；本网站提供静态介绍与文档，不执行云函数，也不接收文件上传。</p>
+    </div>
+
+    <section id="quickstart">
+      <p class="section-kicker">开始使用</p>
+      <h2>创建你的第一个函数</h2>
+      <p>在你自行部署的控制台中登录并选择工作空间，新建函数 <code>hello</code>，保存下面的代码。函数以命名导出的 <code>handler(event, context)</code> 作为入口。</p>
+      <div class="code-block">
+        <div class="code-header"><span>hello.js</span><button class="copy-button" type="button" hidden data-copy="code-hello" aria-label="复制 Hello World 函数代码">复制代码</button></div>
+        <pre id="code-hello"><code>export async function handler(event, context) {
+  const name = event.body?.name ?? "World";
+  context.log.info("收到请求", { name });
+
+  return {
+    statusCode: 200,
+    body: { message: "Hello, " + name + "!" }
+  };
+}</code></pre>
+      </div>
+      <p>在调试面板填写下方事件并运行，可以得到 <code>{"message":"Hello, Developer!"}</code>。</p>
+      <div class="code-block">
+        <div class="code-header"><span>调试输入 · JSON</span><button class="copy-button" type="button" hidden data-copy="code-input" aria-label="复制调试输入">复制代码</button></div>
+        <pre id="code-input"><code>{
+  "method": "POST",
+  "body": {
+    "name": "Developer"
+  }
+}</code></pre>
+      </div>
+      <p>调试确认后，由具备发布权限的成员发布函数，得到一个可调用版本。团队工作空间的调用路径为 <code>/t/工作空间标识/f/函数名</code>；调用方仍须满足部署入口和应用内的身份、权限要求。</p>
+    </section>
+
+    <section id="functions">
+      <p class="section-kicker">函数生命周期</p>
+      <h2>把草稿、调试与发布分清楚</h2>
+      <p>函数草稿用于持续编辑，调试执行当前编辑内容。发布生成不可变版本，生产 HTTP 调用读取当前已发布版本；保存草稿不会改变正在使用的生产版本。</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th scope="col">操作</th><th scope="col">作用</th></tr></thead>
+          <tbody>
+            <tr><td>保存草稿</td><td>保留编辑内容，供继续修改和调试。</td></tr>
+            <tr><td>调试</td><td>使用 <code>test</code> 数据环境，查看结果、错误与日志。</td></tr>
+            <tr><td>发布</td><td>生成版本并切换生产调用使用的代码。</td></tr>
+            <tr><td>回滚</td><td>恢复到已有的发布版本；不会自动覆盖草稿或恢复业务数据。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>事件与返回值</h3>
+      <p>HTTP 请求会映射为包含方法、路径、查询参数和请求体的事件。函数返回普通 JSON 值时默认使用 HTTP 200，也可以返回 <code>{ statusCode, body }</code> 指定状态和 JSON 正文。返回协议不支持 HTML 页面、二进制流或任意响应头。</p>
+      <p>通过 <code>context.log.info()</code> 等方法记录本次执行信息。日志、输入输出和执行指标由平台按调用记录保存，具体可见范围由工作空间权限决定。</p>
+    </section>
+
+    <section id="storage">
+      <p class="section-kicker">持久化数据</p>
+      <h2>使用受控 API 保存 JSON</h2>
+      <p><code>context.storage</code> 提供异步的 <code>get</code>、<code>set</code>、<code>delete</code> 与 <code>list</code> 方法。数据按工作空间、函数和测试／生产环境隔离；需要完成的操作应明确使用 <code>await</code>。</p>
+      <div class="code-block">
+        <div class="code-header"><span>保存设置</span><button class="copy-button" type="button" hidden data-copy="code-storage" aria-label="复制数据存储代码">复制代码</button></div>
+        <pre id="code-storage"><code>export async function handler(event, context) {
+  const key = "settings";
+
+  if (event.method === "POST") {
+    const current = await context.storage.get(key);
+    const saved = await context.storage.set(
+      key,
+      { title: event.body?.title ?? "我的应用" },
+      { ifRevision: current?.revision ?? null }
+    );
+    return { statusCode: 200, body: saved };
+  }
+
+  const item = await context.storage.get(key);
+  return { statusCode: 200, body: { item } };
+}</code></pre>
+      </div>
+      <h3>使用 revision 处理并发修改</h3>
+      <p>每次成功写入都会产生新的修订标记。<code>ifRevision: null</code> 表示仅在数据不存在时创建；传入读取到的修订标记表示仅修改该版本。若其他调用已经更新数据，平台会返回冲突，调用方应重新读取并决定如何合并。</p>
+      <p>生产与测试数据分别管理。发布、回滚代码不复制或清空数据；已提交的写入也不会因为后续函数超时或异常而自动撤销。需要重试的业务应设计稳定的业务标识和条件写入。</p>
+    </section>
+
+    <section id="files">
+      <p class="section-kicker">文件与附件</p>
+      <h2>函数管理会话，客户端传输内容</h2>
+      <p>CloudFn Lite 将文件元数据和文件内容分开管理。云函数通过 <code>context.files</code> 查询元数据或管理上传会话，文件原始字节通过专用 HTTP 接口保存，不进入函数的 JSON 输入或 QuickJS 内存。</p>
+      <ol>
+        <li>函数调用 <code>createUpload</code>，使用稳定的 <code>requestId</code> 创建上传会话。</li>
+        <li>客户端向返回的上传地址发送文件字节。</li>
+        <li>查询会话状态，确认文件已处于可用状态。</li>
+        <li>再次调用业务函数，核对会话并保存文件引用。</li>
+      </ol>
+      <p>已有文件可使用 <code>context.files.get(fileId)</code> 和 <code>context.files.list()</code> 查询。文件下载仍受身份、函数归属和环境权限保护。</p>
+      <div class="note">
+        <p class="note-title">网络中断后，先确认原会话</p>
+        <p>上传或完成请求丢失响应时，应保留 <code>requestId</code> 和 <code>uploadId</code>，查询原会话后继续处理。停止浏览器传输并不等于取消服务端会话；删除文件也不会自动移除已保存在业务 JSON 中的引用。</p>
+      </div>
+    </section>
+
+    <section id="workspaces">
+      <p class="section-kicker">团队协作</p>
+      <h2>让权限与工作空间保持一致</h2>
+      <p>工作空间组织函数、业务数据和文件。成员以角色参与协作，服务程序则使用限定工作空间、目标函数、环境与操作范围的 API Key。</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th scope="col">角色</th><th scope="col">职责概要</th></tr></thead>
+          <tbody>
+            <tr><td>Owner</td><td>管理空间及成员，执行发布和生产操作，负责空间生命周期与所有权。</td></tr>
+            <tr><td>Admin</td><td>管理函数、生产数据、服务密钥，并可邀请和管理 Developer／Viewer。</td></tr>
+            <tr><td>Developer</td><td>编辑与调试草稿，管理测试数据和测试文件，查看测试日志。</td></tr>
+            <tr><td>Viewer</td><td>只读查看空间和函数概要，不读取源码、执行输入输出或日志详情。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>权限在服务端统一执行。API Key 不替代浏览器登录，也不自动授予其他工作空间的访问权；托管环境的外层访问要求与应用内工作空间授权也分别检查。</p>
+    </section>
+
+    <section id="deployment">
+      <p class="section-kicker">自己的运行环境</p>
+      <h2>自托管部署概览</h2>
+      <p>云函数平台的自托管版本使用 Node.js 24、SQLite 与本地文件目录。React 控制台由平台服务提供，沙箱执行使用独立工作线程。你可以通过平台项目提供的 Docker Compose 配置部署。</p>
+      <p>以下命令在<strong>云函数平台源码目录</strong>中执行，不是在本静态官网目录中执行：</p>
+      <div class="code-block">
+        <div class="code-header"><span>平台部署步骤</span><button class="copy-button" type="button" hidden data-copy="code-deploy" aria-label="复制平台部署步骤">复制代码</button></div>
+        <pre id="code-deploy"><code>cp deploy/env.example .env
+chmod 600 .env
+
+# 编辑 .env，填写随机 ADMIN_TOKEN 和真实 PUBLIC_ORIGIN
+docker compose up -d --build
+docker compose logs -f cloudfn</code></pre>
+      </div>
+      <p>平台数据库和文件内容需要持久保存。默认容器配置使用 <code>/data/cloudfn.sqlite</code> 和 <code>/data/files</code>，通过持久卷保留数据。域名、HTTPS、备份及实际运行配置由部署者维护。</p>
+      <p>本官网本身只包含静态网页与资源，使用静态 Web 服务器即可提供访问，无需启动上述云函数平台、数据库或执行线程池。</p>
+    </section>
+
+    <section id="limits">
+      <p class="section-kicker">运行范围</p>
+      <h2>面向轻量 JavaScript 逻辑</h2>
+      <p>当前平台适合 JSON 转换、字段校验、轻量业务计算，以及通过受控接口保存数据和管理文件元数据。支持命名导出的函数入口与本次执行中可以完成的异步操作。</p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th scope="col">项目</th><th scope="col">v0.7.0 范围</th></tr></thead>
+          <tbody>
+            <tr><td>源码与输入输出</td><td>函数源码最多 64 KiB，函数输入与输出各最多 64 KiB。</td></tr>
+            <tr><td>执行隔离</td><td>每次调用使用独立的 QuickJS Runtime、Context 和受限能力。</td></tr>
+            <tr><td>数据访问</td><td>通过 <code>context.storage</code> 与 <code>context.files</code> 访问授权资源。</td></tr>
+            <tr><td>文件大小</td><td>单个文件最多 10 MiB，传输走专用文件接口。</td></tr>
+            <tr><td>未提供的能力</td><td>npm 安装、模块导入、<code>fetch</code>、Node.js API、原始 SQL、文件系统、定时器、Cron 与持久异步任务队列。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>具体资源额度、可用功能和授权要求应以所使用部署的版本与配置为准。平台当前面向个人及可信团队使用，适用范围与独立运维要求请结合实际业务评估。</p>
+    </section>
+  </article>
+</div>

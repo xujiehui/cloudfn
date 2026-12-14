@@ -1,0 +1,42 @@
+{
+  "name": "@cloudfn/upload-client",
+  "version": "0.7.0",
+  "description": "CloudFn browser and Node.js upload client with idempotent session recovery.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "sideEffects": false,
+  "main": "./dist/cloudfn-upload.js",
+  "types": "./dist/cloudfn-upload.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/cloudfn-upload.d.ts",
+      "import": "./dist/cloudfn-upload.js"
+    },
+    "./cloudfn-upload.js": {
+      "types": "./dist/cloudfn-upload.d.ts",
+      "import": "./dist/cloudfn-upload.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --import tsx --test tests/upload-client.test.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "@cloudfn/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.19",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

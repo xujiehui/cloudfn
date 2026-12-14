@@ -1,0 +1,27 @@
+# Paths are evaluated relative to the cloudfn workspace build context.
+**/node_modules
+**/.git
+**/.openai
+**/.sites-runtime
+**/.wrangler
+**/.vinext
+**/.next
+**/dist
+**/selfhost-dist
+**/sandbox-dist
+**/data
+**/backups
+**/outputs
+**/work
+**/.env
+**/.env.*
+**/.dev.vars
+**/.dev.vars.*
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm
+**/*.tsbuildinfo
+**/coverage
+**/tests
+**/*.test.ts
+**/test-fixtures

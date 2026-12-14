@@ -1,0 +1,1 @@
+ALTER TABLE `invocations` ADD `logs_truncated` integer DEFAULT 0 NOT NULL;
