@@ -31,7 +31,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install playwright==1.60.0 && python -m playwright install --with-deps chromium
+      - name: Install Playwright
+        id: playwright-install
+        run: python -m pip install --disable-pip-version-check playwright==1.60.0 2>&1 | tee /tmp/freessl-playwright-install.log
+      - name: Install Chromium
+        id: chromium-install
+        run: python -m playwright install --with-deps chromium 2>&1 | tee /tmp/freessl-chromium-install.log
+      - name: Report browser setup failure
+        if: failure() && (steps.playwright-install.outcome == 'failure' || steps.chromium-install.outcome == 'failure')
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for name in ('playwright', 'chromium'):
+              path = Path(f'/tmp/freessl-{name}-install.log')
+              if path.exists():
+                  detail = path.read_text(errors='replace')[-5000:]
+                  detail = detail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  print(f'::error title=FreeSSL {name} setup::{detail}')
+          PY
       - name: Desktop and mobile browser acceptance
         working-directory: apps/freessl
         run: |
