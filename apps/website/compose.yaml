@@ -7,14 +7,30 @@ services:
       dockerfile: apps/website/Dockerfile
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${WEBSITE_PORT:-8080}:80"
+      - "127.0.0.1:${WEBSITE_PORT:-8080}:8080"
+    environment:
+      WEBSITE_HOST: 0.0.0.0
+      WEBSITE_PORT: 8080
+      WEBSITE_PUBLIC_ORIGIN: ${WEBSITE_PUBLIC_ORIGIN:-https://www.cloudfn.cn}
+      WEBSITE_TRUSTED_PROXY_IPS: ${WEBSITE_TRUSTED_PROXY_IPS:-}
+      CLOUDFN_PLATFORM_URL: ${CLOUDFN_PLATFORM_URL:-}
+      CLOUDFN_DEMO_TENANT_SLUG: ${CLOUDFN_DEMO_TENANT_SLUG:-}
+      CLOUDFN_DEMO_API_KEY: ${CLOUDFN_DEMO_API_KEY:-}
+      CLOUDFN_DEMO_HELLO_FUNCTION: ${CLOUDFN_DEMO_HELLO_FUNCTION:-website-demo-hello}
+      CLOUDFN_DEMO_TRANSFORM_FUNCTION: ${CLOUDFN_DEMO_TRANSFORM_FUNCTION:-website-demo-transform}
+      CLOUDFN_DEMO_VALIDATE_FUNCTION: ${CLOUDFN_DEMO_VALIDATE_FUNCTION:-website-demo-validate}
+    # This variant connects to an already deployed platform. It does not create
+    # accounts/functions or carry an administrator token. For a shared key file,
+    # use tooling/deployment/compose.demo.yaml or mount a secret in an override.
     read_only: true
     tmpfs:
-      - /var/cache/nginx
-      - /var/run
-      - /tmp
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
+    init: true
+    stop_grace_period: 12s
     logging:
       driver: json-file
       options:

@@ -1,11 +1,13 @@
 # This Dockerfile-specific ignore applies to the monorepo-root build context.
-# Only the website output and its Nginx configuration enter this image.
+# Only the public website output and server modules enter this image.
 **
 !apps/
 !apps/website/
 !apps/website/Dockerfile
 !apps/website/Dockerfile.dockerignore
-!apps/website/deployment/
-!apps/website/deployment/nginx.conf
+!apps/website/server/
+!apps/website/server/*.mjs
 !apps/website/dist/
 !apps/website/dist/**
+apps/website/dist/**/.env*
+apps/website/dist/.env*

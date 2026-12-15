@@ -12,7 +12,7 @@
 | `apps/platform/lib` | 平台业务服务、宿主适配、服务器能力与公共类型兼容入口 |
 | `apps/platform/db`、`drizzle` | 原数据结构及完整 SQL 迁移链 |
 | `apps/platform/tests` | 平台业务、宿主与 HTTP 集成验证 |
-| `apps/website` | cloudfn.cn 静态官网作者源、构建、配置与独立部署模板 |
+| `apps/website` | cloudfn.cn 第一版交互官网、文档中心、平台入口、固定示例调用网关与部署模板 |
 | `packages/contracts` | JSON、文件、存储、租户、性能、沙箱响应与上传协议 |
 | `packages/brand` | 方案 A 品牌资源、文件清单和构建时路径 API |
 | `packages/upload-client` | 上传 SDK 作者源、公开声明、包构建和上传行为测试 |
@@ -33,7 +33,7 @@ flowchart TD
   W["apps/website"] --> B
 ```
 
-平台可以消费三个共享包；静态官网只消费品牌包。SDK 的类型声明依赖公共协议，其浏览器发布文件没有裸包导入。共享包不导入应用代码。
+平台可以消费三个共享包；官网构建只消费品牌包。官网调用网关通过 HTTP 访问已部署平台，控制台入口由公开地址配置生成，这两种关系不会引入平台源码依赖。SDK 的类型声明依赖公共协议，其浏览器发布文件没有裸包导入。共享包不导入应用代码。
 
 内部依赖在各自 `package.json` 声明为 `workspace:*`。这种写法要求从本工作区解析对应包，缺少包时安装会失败；根 `pnpm-workspace.yaml` 使用 `apps/*` 和 `packages/*` 两个显式范围。参考：[pnpm Workspace 官方说明](https://pnpm.io/workspaces/)。
 
@@ -42,7 +42,7 @@ flowchart TD
 | 原位置 | 新位置／处理 |
 | --- | --- |
 | 原平台根目录 | `apps/platform/`，保留 app、worker、deploy、db、drizzle、vendor 等实际代码 |
-| 原静态官网工程 | `apps/website/`，保留 cloudfn.cn 和原备案配置状态 |
+| 原官网工程 | `apps/website/`；当前首页与文档中心恢复第一版交互，保留 cloudfn.cn 和原备案配置状态 |
 | 平台 `lib/file-types.ts` 中公共协议 | `packages/contracts/src/files.ts`，旧文件保留短 re-export |
 | 平台 `lib/storage-types.ts` 中公共协议 | `packages/contracts/src/storage.ts`，可信作用域留在平台 |
 | 平台 `lib/tenant-types.ts` 中公开 DTO | `packages/contracts/src/tenancy.ts`，服务器身份和授权上下文留在平台 |
@@ -93,9 +93,17 @@ Worker/Vinext 构建配置保留在平台应用内，构建时可以解析工作
 
 发布工具需要获取完整工作区。若托管工具仅接受独立应用目录，应先补齐它的 monorepo 构建支持或使用完整工作区构建后的产物，不可省略共享包后直接复制子目录。本次整理没有向已有 Sites 或外部服务器发布。
 
-### 静态官网
+### 官网与平台入口
 
-官网公开地址、备案空值策略、页面与方案 A Logo 保持。只部署 `apps/website/dist/` 的内部文件，线上无需工作区依赖。Nginx 和 Docker 配置仍由官网独立维护。
+官网恢复第一版首页和文档中心：首屏运行、三种固定示例、场景切换、文章搜索与导航。按本轮选择，首页默认为真实云端模式；浏览器向同源 `/api/playground/{hello,transform,validate}` 提交输入，`apps/website/server/index.mjs` 再使用服务端凭据调用平台已发布函数。函数执行仍由平台运行时承担，官网网关不执行用户提交的任意源码。
+
+`apps/website/site.config.json` 的 `site.url` 保留官网地址，`platform.consoleUrl` 统一生成控制台入口。公开配置不包含平台凭据。网关单独通过 `CLOUDFN_PLATFORM_URL`、演示工作空间和受限 API Key 连接平台。初始化工具使用管理权限创建并发布三个固定函数，再创建限制为这三个函数、生产环境和调用操作的 API Key；密钥只写入服务器环境文件。
+
+示例源码由 `apps/website/src/assets/demo-functions.js` 统一维护，首页展示、本地模式与平台初始化使用同一来源。显式选择本地模式时在浏览器执行固定函数，不请求云端，也不生成平台执行记录。默认云端调用失败不会被标记为本地成功。
+
+构建仍输出 `apps/website/dist/`，完整服务部署由 Node.js 24 提供静态文件和网关；官网 Docker 镜像使用同一入口。平台服务按自身宿主单独运行。只部署静态产物可保留页面、本地示例与控制台入口，不能据此宣称首页真实云调用可用。Nginx 可作为 HTTPS 前置代理，将网站与 `/api/playground/` 一并转给官网服务。官网运行时没有新增第三方依赖，也不反向导入平台业务模块。
+
+主办者和备案页脚直接写入 HTML；动态示例、搜索和文章切换需要 JavaScript。真实模式的输入经官网服务发送给配置的平台，隐私说明与实际日志策略应反映这一处理范围。方案 A 品牌和真实备案信息配置继续保留。此前“纯展示静态官网产物完全一致”的记录仅适用于恢复前的版本。本轮恢复范围见 [第一版官网恢复说明](../website/FIRST-VERSION-RESTORE.md)。
 
 ### 上传 SDK
 
@@ -109,6 +117,6 @@ Worker/Vinext 构建配置保留在平台应用内，构建时可以解析工作
 - SDK 的行为与声明只修改 `packages/upload-client/src`，并运行该包测试。
 - 平台历史性能报告保留其原始版本与测量口径。`benchmark:performance` 是旧版本比较脚本，需要相应 Git 历史；当前并发验证使用 `benchmark:concurrency`。
 
-验证结果见 [迁移验证记录](verification.md)。全部命令及入口见 [仓库 README](../../README.md)。
+目录迁移阶段的验证结果见 [迁移验证历史记录](verification.md)，不代替后续官网真实调用链的检查。全部命令及入口见 [仓库 README](../../README.md)。
 
 Docker Compose 项目名、`COMPOSE_PROJECT_NAME` 与 `--project-name` 的官方说明：[Specify a project name](https://docs.docker.com/compose/how-tos/project-name/)。

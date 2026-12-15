@@ -2,6 +2,8 @@ import { readFile, writeFile, readdir, lstat, cp, mkdtemp, rm, rename } from 'no
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brandAssetsDirectory } from '@cloudfn/brand';
+import { articles } from '../src/assets/docs-data.js';
+import { renderArticleBody } from '../src/assets/docs-render.js';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const pages = [
@@ -9,7 +11,7 @@ export const pages = [
   { key: 'product', title: '产品能力', description: '了解 CloudFn Lite 的函数开发、工作空间、JSON 数据、文件管理与自托管能力。' },
   { key: 'docs', title: '使用文档', description: 'CloudFn Lite 函数协议、环境隔离、数据修订、文件上传流程和自托管入门。' },
   { key: 'about', title: '关于与联系', description: '了解 CloudFn Lite 项目、网站主办者和公开联系渠道。' },
-  { key: 'privacy', title: '隐私说明', description: '本站的静态页面、服务器请求信息和邮件联系等信息处理说明。' },
+  { key: 'privacy', title: '隐私说明', description: '本站页面、云函数示例输入、服务器请求信息和邮件联系等信息处理说明。' },
   { key: '404', title: '页面未找到', description: '页面不存在，请返回 CloudFn Lite 首页。' }
 ];
 
@@ -75,6 +77,7 @@ export async function loadConfig(configFile = path.join(root, 'site.config.json'
   catch (error) { throw new Error('无法读取有效配置 ' + configFile + '：' + error.message); }
   object(raw, '配置');
   const siteInput = object(raw.site, 'site');
+  const platformInput = object(raw.platform, 'platform');
   const operatorInput = object(raw.operator, 'operator');
   const filingInput = object(raw.filing, 'filing');
   const icpInput = object(filingInput.icp, 'filing.icp');
@@ -86,6 +89,9 @@ export async function loadConfig(configFile = path.join(root, 'site.config.json'
       description: text(siteInput.description, 'site.description', 300),
       url: text(siteInput.url, 'site.url', 500),
       updatedAt: text(siteInput.updatedAt, 'site.updatedAt', 10)
+    },
+    platform: {
+      consoleUrl: text(platformInput.consoleUrl, 'platform.consoleUrl', 500)
     },
     operator: {
       name: text(operatorInput.name, 'operator.name', 120),
@@ -105,6 +111,11 @@ export async function loadConfig(configFile = path.join(root, 'site.config.json'
   if (!config.site.name || !config.site.title || !config.site.description) {
     throw new Error('site.name、site.title 和 site.description 不能为空。');
   }
+  const consoleURL = validUrl(config.platform.consoleUrl, 'platform.consoleUrl');
+  if (consoleURL.pathname !== '/' || consoleURL.search || consoleURL.hash) {
+    throw new Error('platform.consoleUrl 应为控制台的 HTTPS 根地址，不包含路径、参数或锚点。');
+  }
+  config.platform.consoleUrl = consoleURL.origin;
   const date = config.site.updatedAt;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T00:00:00Z')) ||
       new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) {
@@ -191,6 +202,9 @@ function makeTokens(config, page) {
     PAGE_TITLE: escapeHTML(page.key === 'index' ? config.site.title : page.title + ' · ' + config.site.name),
     PAGE_DESCRIPTION: escapeHTML(page.description || config.site.description),
     PAGE_KEY: escapeHTML(page.key),
+    PAGE_URL: config.site.url ? escapeHTML(config.site.url + '/' + page.key + '.html') : '',
+    CONSOLE_URL: escapeHTML(config.platform.consoleUrl),
+    DOCS_QUICKSTART: '',
     CANONICAL: page.key === '404'
       ? '<meta name="robots" content="noindex, nofollow">'
       : (config.site.url ? '<link rel="canonical" href="' + escapeHTML(config.site.url + '/' + page.key + '.html') + '">' : ''),
@@ -221,8 +235,10 @@ export async function build({ configFile, strict = false, validateOnly = false }
     const filename = page.key + '.html';
     const fragment = await readFile(path.join(root, 'src/pages', filename), 'utf8');
     const tokens = makeTokens(config, page);
+    tokens.DOCS_QUICKSTART = render(renderArticleBody(articles[0]), tokens, 'docs-data.js');
     tokens.PAGE_CONTENT = render(fragment, tokens, filename);
-    const html = render(layout, tokens, 'layout.html');
+    const html = /^\s*<!doctype\s+html/i.test(fragment)
+      ? tokens.PAGE_CONTENT : render(layout, tokens, 'layout.html');
     if (/\{\{[A-Z_]+\}\}/.test(html)) throw new Error(filename + ' 尚有未替换的模板字段。');
     rendered.push([filename, html]);
   }
@@ -241,6 +257,11 @@ export async function build({ configFile, strict = false, validateOnly = false }
   try {
     await cp(assets, path.join(staging, 'assets'), { recursive: true });
     await cp(brandAssetsDirectory, path.join(staging, 'assets/brand'), { recursive: true });
+    // Only a normalized URL origin is inserted into authored JS string literals.
+    // It cannot contain quotes, query parameters, credentials or script markup.
+    const docsDataPath = path.join(staging, 'assets/docs-data.js');
+    const docsData = await readFile(docsDataPath, 'utf8');
+    await writeFile(docsDataPath, render(docsData, { CONSOLE_URL: config.platform.consoleUrl }, 'docs-data.js'), 'utf8');
     for (const [name, html] of rendered) await writeFile(path.join(staging, name), html, 'utf8');
     let robots = 'User-agent: *\nAllow: /\n';
     if (config.site.url) {
@@ -256,8 +277,8 @@ export async function build({ configFile, strict = false, validateOnly = false }
     await writeFile(path.join(staging, 'robots.txt'), robots, 'utf8');
     await rm(target, { recursive: true, force: true });
     await rename(staging, target);
-    console.log('已生成 dist/：6 个完整静态页面、本地资源、robots.txt' + (config.site.url ? ' 与 sitemap.xml' : '') + '。');
-    console.log('页面内容、联系方式和已配置备案信息均已写入 HTML，无需浏览器 JavaScript 生成。');
+    console.log('已生成 dist/：第一版交互官网、预渲染文档首页、4 个信息页面、本地资源、robots.txt' + (config.site.url ? ' 与 sitemap.xml' : '') + '。');
+    console.log('主体、入门文档和页脚已写入 HTML；函数调用、文档切换和搜索需要 JavaScript，云端运行还需要官网 gateway。');
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

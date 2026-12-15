@@ -38,7 +38,7 @@ function visit(name, stack = []) {
   for (const edge of graph.get(name) || []) visit(edge, [...stack, name]);
 }
 for (const name of names) visit(name);
-assert.deepEqual(graph.get('@cloudfn/website'), ['@cloudfn/brand'], 'The static website should only consume brand assets');
+assert.deepEqual(graph.get('@cloudfn/website'), ['@cloudfn/brand'], 'The website should only consume shared brand assets');
 assert.deepEqual(graph.get('@cloudfn/contracts'), [], 'Contracts must not depend on application packages');
 
 async function sources(directory) {

@@ -3,6 +3,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadConfig, root, pages } from './build.mjs';
 import { brandFiles, brandAsset } from '@cloudfn/brand';
+import { articles } from '../src/assets/docs-data.js';
+import { renderArticleBody } from '../src/assets/docs-render.js';
 
 const output = path.join(root, 'dist');
 const errors = [];
@@ -56,9 +58,15 @@ async function main() {
     if (!/<main\b[^>]*>[\s\S]+?<\/main>/i.test(contents) || !/<h1\b/i.test(contents)) fail(filename + ' 缺少静态主体或 H1。');
     if (!/<footer\b/i.test(contents) || !contents.includes('主办者：')) fail(filename + ' 缺少静态主办者页脚。');
     if (/\{\{[A-Z_]+\}\}/.test(contents)) fail(filename + ' 仍有未替换模板字段。');
+    if (/\b(?:content|href|src)\s*=\s*["'][^"']*</i.test(contents)) fail(filename + ' 将 HTML 标签错误嵌入属性值。');
     if (/\son[a-z]+\s*=/i.test(contents) || /\sstyle\s*=/i.test(contents) || /<style\b/i.test(contents)) fail(filename + ' 存在内联事件或样式，与默认 CSP 不兼容。');
-    if (/<form\b/i.test(contents)) fail(filename + ' 不应添加信息收集表单。');
-    if (/chatgpt\.site|oai-authenticated|\/api\/tenants/i.test(contents.replace(/<pre[\s\S]*?<\/pre>/gi, ''))) fail(filename + ' 残留原托管入口或后台接口。');
+    for (const form of contents.matchAll(/<form\b[^>]*>/gi)) {
+      const attrs = attributes(form[0]);
+      if (filename !== '/index.html' || attrs.id !== 'hero-form' || attrs.action || attrs.method) {
+        fail(filename + ' 仅允许受控的首页 hero-form 示例表单。');
+      }
+    }
+    if (/oai-authenticated|\/api\/tenants/i.test(contents.replace(/<pre[\s\S]*?<\/pre>/gi, ''))) fail(filename + ' 含不应向访客暴露的内部管理接口。');
     for (const script of contents.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
       const attrs = attributes(script[1]);
       if (!attrs.src || script[2].trim()) fail(filename + ' 存在内联脚本。');
@@ -73,16 +81,36 @@ async function main() {
     try { target = new URL(value, origin + from); } catch { fail(from + ' 含无效链接：' + value); return; }
     if (target.origin !== origin) {
       if (resource) fail(from + ' 引用了外部运行资源：' + value);
+      if (target.hostname.endsWith('.chatgpt.site') && target.origin !== config.platform.consoleUrl) {
+        fail(from + ' 控制台链接与 platform.consoleUrl 不一致：' + value);
+      }
       return;
     }
     let pathname;
     try { pathname = decodeURIComponent(target.pathname); } catch { fail(from + ' URL 编码无效：' + value); return; }
     if (pathname.endsWith('/')) pathname += 'index.html';
     if (!allFiles.has(pathname)) { fail(from + ' 链接或资源不存在：' + value); return; }
+    let article;
+    if (pathname === '/docs.html' && target.searchParams.has('article')) {
+      article = articles.find(item => item.id === target.searchParams.get('article'));
+      if (!article) { fail(from + ' 文档条目不存在：' + value); return; }
+    }
     if (target.hash && ids.has(pathname)) {
       let anchor;
       try { anchor = decodeURIComponent(target.hash.slice(1)); } catch { fail(from + ' 锚点编码无效：' + value); return; }
-      if (!ids.get(pathname).has(anchor)) fail(from + ' 锚点不存在：' + value);
+      const inArticle = article?.sections.some(section => article.id + '-' + section.id === anchor);
+      if (!ids.get(pathname).has(anchor) && !inArticle) fail(from + ' 锚点不存在：' + value);
+    }
+  }
+  const articleIds = articles.map(article => article.id);
+  if (new Set(articleIds).size !== articleIds.length) fail('文档条目 id 重复。');
+  for (const article of articles) {
+    const html = renderArticleBody(article).replaceAll('{{CONSOLE_URL}}', config.platform.consoleUrl);
+    for (const match of html.matchAll(/<(a|img)\b[^>]*>/gi)) {
+      const attrs = attributes(match[0]);
+      if (attrs.href) await checkReference(attrs.href, '/docs.html?article=' + article.id);
+      if (attrs.src) await checkReference(attrs.src, '/docs.html?article=' + article.id, true);
+      if (attrs.target === '_blank' && !/\bnoopener\b/.test(attrs.rel || '')) fail('文档新窗口链接缺少 noopener：' + article.id);
     }
   }
   for (const [filename, contents] of htmlFiles) {
@@ -107,8 +135,26 @@ async function main() {
       const result = spawnSync(process.execPath, ['--check', filename], { encoding: 'utf8' });
       if (result.status !== 0) fail(relative + ' JavaScript 语法错误：' + (result.stderr || result.stdout));
       const js = await readFile(filename, 'utf8');
-      if (/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource)\s*\(|\blocalStorage\b|\bsessionStorage\b|\bdocument\.cookie\b|\beval\s*\(|\bnew\s+Function\s*\(/.test(js)) {
-        fail(relative + ' 含网络请求、跟踪存储或动态代码执行，请确认与静态站点范围一致。');
+      if (/\{\{[A-Z_]+\}\}/.test(js)) fail(relative + ' 仍有未替换模板字段。');
+      for (const match of js.matchAll(/\b(?:import|export)\s+(?:[^;]*?\s+from\s+)?['"]([^'"]+)['"]/g)) {
+        await checkReference(match[1], relative, true);
+      }
+      // Authored documentation includes code samples as strings, never executed.
+      if (relative !== '/assets/docs-data.js' && /\b(?:XMLHttpRequest|WebSocket|EventSource)\s*\(|\blocalStorage\b|\bsessionStorage\b|\bdocument\.cookie\b|\beval\s*\(|\bnew\s+Function\s*\(/.test(js)) {
+        fail(relative + ' 含未授权的网络通道、跟踪存储或动态代码执行。');
+      }
+      if (relative !== '/assets/docs-data.js' && /\bfetch\s*\(/.test(js)) {
+        if (relative !== '/assets/playground-client.js' ||
+            (js.match(/\bfetch\s*\(/g) || []).length !== 1 ||
+            !/fetch\(endpoints\[key\],/.test(js) || !/credentials:\s*'omit'/.test(js)) {
+          fail(relative + ' 网络请求必须使用受控 playground-client 固定路由，且不携带浏览器凭据。');
+        }
+      }
+      if (relative === '/assets/playground-client.js') {
+        for (const key of ['hello', 'transform', 'validate']) {
+          if (!js.includes(key + ": '/api/playground/" + key + "'")) fail('缺少固定云函数示例路径：' + key);
+        }
+        if (/https?:\/\//.test(js)) fail(relative + ' 不应包含可配置的远程调用地址。');
       }
     }
   }
@@ -121,7 +167,7 @@ async function main() {
   }
   if (errors.length) throw new Error(errors.join('\n'));
   for (const field of missing) console.warn('待补充：' + field);
-  console.log('静态检查通过：' + htmlFiles.size + ' 个页面、内部链接与锚点、本地资源、JavaScript 语法和备案空值行为。');
+  console.log('官网检查通过：' + htmlFiles.size + ' 个页面、' + articles.length + ' 篇文档、内部链接与锚点、共享品牌、模块资源、固定云端调用入口和备案空值行为。');
   if (missing.length) console.log('结构检查不代表正式资料已齐全；补齐配置后执行 pnpm --filter @cloudfn/website release。');
 }
 main().catch(function (error) {

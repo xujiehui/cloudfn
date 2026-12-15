@@ -1,0 +1,83 @@
+# New installation of platform + real website demos. Existing installations
+# should keep their original platform volume and use the standalone initializer.
+name: ${COMPOSE_PROJECT_NAME:-cloudfn-demo}
+
+services:
+  platform:
+    build:
+      context: ../..
+      dockerfile: apps/platform/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PLATFORM_PORT:-3000}:3000"
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set a random ADMIN_TOKEN of at least 32 characters}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3000}
+      EXECUTION_CONCURRENCY: ${EXECUTION_CONCURRENCY:-4}
+      TRUSTED_PROXY_IPS: ${PLATFORM_TRUSTED_PROXY_IPS:-}
+    volumes:
+      - platform-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 90s
+    pids_limit: 96
+    mem_limit: ${CLOUDFN_MEMORY_LIMIT:-4g}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      start_period: 15s
+      retries: 12
+
+  demo-init:
+    build:
+      context: ../..
+      dockerfile: tooling/deployment/Dockerfile.demo-init
+    restart: "no"
+    depends_on:
+      platform:
+        condition: service_healthy
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN}
+      CLOUDFN_PLATFORM_URL: http://platform:3000
+      CLOUDFN_DEMO_TENANT_SLUG: ${CLOUDFN_DEMO_TENANT_SLUG:-website-demo}
+      WEBSITE_PUBLIC_ORIGIN: ${WEBSITE_PUBLIC_ORIGIN:-http://localhost:8080}
+    command: ["--key-file", "/run/cloudfn-demo/api-key", "--key-days", "90"]
+    volumes:
+      - demo-credentials:/run/cloudfn-demo
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  website:
+    build:
+      context: ../..
+      dockerfile: apps/website/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      demo-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${WEBSITE_PORT:-8080}:8080"
+    environment:
+      WEBSITE_HOST: 0.0.0.0
+      WEBSITE_PORT: 8080
+      WEBSITE_PUBLIC_ORIGIN: ${WEBSITE_PUBLIC_ORIGIN:-http://localhost:8080}
+      WEBSITE_TRUSTED_PROXY_IPS: ${WEBSITE_TRUSTED_PROXY_IPS:-}
+      CLOUDFN_PLATFORM_URL: http://platform:3000
+      CLOUDFN_DEMO_TENANT_SLUG: ${CLOUDFN_DEMO_TENANT_SLUG:-website-demo}
+      CLOUDFN_DEMO_API_KEY_FILE: /run/cloudfn-demo/api-key
+    volumes:
+      - demo-credentials:/run/cloudfn-demo:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  platform-data:
+  demo-credentials:

@@ -3,8 +3,9 @@
 # 2. Put dist/ CONTENTS in /var/www/cloudfn.
 # 3. Install a valid certificate before enabling this file.
 # 4. Include the file inside nginx.conf's http {} block; run nginx -t.
-# This is an alternative to the container's default.conf, not an extra include
-# inside that server block.
+# 5. Run the Node website gateway on 127.0.0.1:8080 (or the provided container).
+#    Configure WEBSITE_PUBLIC_ORIGIN=https://cloudfn.cn and the demo credentials.
+# This host-level example is not loaded by the Node website container.
 
 server {
     listen 80;
@@ -12,6 +13,7 @@ server {
     server_name cloudfn.cn;
     root /var/www/cloudfn;
     autoindex off;
+    disable_symlinks on;
     server_tokens off;
 
     if ($request_method !~ ^(GET|HEAD)$) {
@@ -24,7 +26,7 @@ server {
     }
 
     location / {
-        return 301 https://cloudfn.cn$request_uri;
+        return 308 https://cloudfn.cn$request_uri;
     }
 }
 
@@ -43,29 +45,57 @@ server {
     index index.html;
     charset utf-8;
     autoindex off;
+    disable_symlinks on;
     server_tokens off;
     etag on;
 
     access_log /var/log/nginx/cloudfn-access.log combined;
     error_log /var/log/nginx/cloudfn-error.log warn;
 
-    if ($request_method !~ ^(GET|HEAD)$) {
-        return 405;
-    }
-
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header X-Frame-Options "DENY" always;
-    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; object-src 'none'" always;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; object-src 'none'" always;
 
     error_page 404 /404.html;
 
+    # Preserve /api/playground/* and browser Origin. Credentials for the cloud
+    # platform are added only by Node; browser cookies/tokens are not forwarded.
+    # X-Forwarded-For is overwritten. Set WEBSITE_TRUSTED_PROXY_IPS to this
+    # proxy's exact socket peer IP (host Nginx + Docker may use the bridge IP).
+    location ^~ /api/playground/ {
+        if ($request_method !~ ^(GET|HEAD|POST)$) { return 405; }
+        client_max_body_size 16k;
+        client_body_timeout 10s;
+        proxy_http_version 1.1;
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_set_header Connection "";
+        proxy_connect_timeout 3s;
+        proxy_send_timeout 10s;
+        proxy_read_timeout 10s;
+        proxy_hide_header Content-Security-Policy;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header X-Frame-Options;
+        proxy_cache off;
+    }
+
+    location ^~ /api/ { return 404; }
+
     location = /404.html {
         internal;
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         expires -1;
     }
 
     location /.well-known/ {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         try_files $uri =404;
         expires -1;
     }
@@ -74,24 +104,26 @@ server {
         return 404;
     }
 
-    location ~* ^/(?:src|scripts|deployment|docs)(?:/|$) {
+    location ~* ^/(?:src|scripts|deployment|server|tests|node_modules|packages|docs)(?:/|$) {
         return 404;
     }
 
-    location ~* ^/(?:site\.config\.json|package(?:-lock)?\.json|pnpm-(?:lock|workspace)\.yaml|Dockerfile|compose\.ya?ml|README(?:\.[^/]*)?)$ {
+    location ~* ^/(?:site\.config\.json|package(?:-lock)?\.json|pnpm-(?:lock|workspace)\.yaml|Dockerfile(?:\.[^/]*)?|compose\.ya?ml|README(?:\.[^/]*)?|AGENTS\.md)$ {
         return 404;
     }
 
-    location ~* \.map$ {
+    location ~* \.(?:map|env|ya?ml|ts|tsx|jsx|mjs|cjs|md)$ {
         return 404;
     }
 
     location ~* \.(?:css|js|svg|png|jpe?g|webp|ico|woff2?)$ {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         try_files $uri =404;
         expires 1h;
     }
 
     location / {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         try_files $uri $uri/ =404;
         expires -1;
     }

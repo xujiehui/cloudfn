@@ -1,0 +1,8 @@
+FROM node:24-bookworm-slim
+WORKDIR /cloudfn
+COPY tooling/init-website-demo.mjs ./tooling/init-website-demo.mjs
+COPY apps/website/package.json ./apps/website/package.json
+COPY apps/website/src/assets/demo-functions.js ./apps/website/src/assets/demo-functions.js
+RUN mkdir -p /run/cloudfn-demo && chown node:node /run/cloudfn-demo && chmod 700 /run/cloudfn-demo
+USER node
+ENTRYPOINT ["node", "tooling/init-website-demo.mjs"]

@@ -1,10 +1,10 @@
 {
   "site": {
     "name": "CloudFn Lite",
-    "title": "CloudFn Lite · 轻量云函数服务",
-    "description": "CloudFn Lite 项目介绍、技术文档与联系信息。",
-    "url": "https://cloudfn.cn",
-    "updatedAt": "2026-12-12"
+    "title": "CloudFn Lite · 让代码，轻装上云",
+    "description": "编写、调试并发布 JavaScript 云函数，管理 JSON 数据与文件。通过首页示例体验真实云函数运行，或进入控制台构建自己的服务。",
+    "url": "https://www.cloudfn.cn",
+    "updatedAt": "2026-12-14"
   },
   "operator": {
     "name": "",
@@ -22,6 +22,8 @@
       "url": "",
       "icon": ""
     }
+  },
+  "platform": {
+    "consoleUrl": "https://console.cloudfn.cn"
   }
 }
-

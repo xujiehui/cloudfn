@@ -1,13 +1,13 @@
 # CloudFn
 
-CloudFn 的 pnpm 工作区。平台、cloudfn.cn 静态官网、公共协议、方案 A 品牌和上传 SDK 在同一份源码中维护，平台与官网分别构建和部署。
+CloudFn 的 pnpm 工作区。平台、cloudfn.cn 可交互官网、公共协议、方案 A 品牌和上传 SDK 在同一份源码中维护，平台与官网分别构建和部署。官网采用第一版首页与文档中心，首页默认通过同源网关调用已发布的真实云函数，同时保留明确标注的本地示例模式和平台控制台入口。
 
 ## 目录与包
 
 | 目录 | 包名 | 职责 |
 | --- | --- | --- |
 | `apps/platform` | `@cloudfn/platform` | 云函数平台及共享控制台；保留 Workers/Vinext 和 Node.js 自托管两种宿主 |
-| `apps/website` | `@cloudfn/website` | cloudfn.cn 静态官网，输出纯 HTML/CSS/JS |
+| `apps/website` | `@cloudfn/website` | cloudfn.cn 第一版交互官网、文档中心、平台入口与固定示例调用网关 |
 | `packages/contracts` | `@cloudfn/contracts` | 浏览器和服务端可共享的协议、DTO、常量 |
 | `packages/brand` | `@cloudfn/brand` | 方案 A Logo、favicon 与品牌规范的唯一作者源 |
 | `packages/upload-client` | `@cloudfn/upload-client` | 独立 ESM 上传 SDK、类型声明与测试 |
@@ -37,14 +37,17 @@ pnpm run build:packages
 | --- | --- |
 | `pnpm run dev` | 开发 Workers/Vinext 平台 |
 | `pnpm run dev:website` | 构建并在本地预览官网 |
+| `pnpm run start:website` | 使用已有 `dist/` 启动官网和调用网关；环境文件存在时加载官网 `deployment/.env` |
 | `pnpm run build:hosted` | 构建平台的 Workers 宿主，输出在 `apps/platform/dist/` |
 | `pnpm run build:selfhost` | 构建 Node 自托管控制台与沙箱，输出在 `apps/platform/selfhost-dist/`、`sandbox-dist/` |
 | `pnpm run build:website` | 生成官网 `apps/website/dist/` |
 | `pnpm run build` | 依次构建共享包、两种平台宿主和官网 |
 | `pnpm run check` | 类型、原有测试、SDK 测试、官网检查及工作区边界检查 |
+| `pnpm run check:website` | 官网构建、页面资源检查与调用网关测试 |
 | `pnpm run test:http` | Node 自托管的隔离 HTTP 验证；先运行 `build:selfhost` |
 | `pnpm run test:upload-cloudflare` | 使用本地 Workers 运行时验证上传协议 |
 | `pnpm run release:website` | 补齐真实主办者与邮箱后的官网正式构建 |
+| `pnpm demo:init` | 使用已提供的管理权限，初始化并发布官网三个固定演示函数及受限调用凭据 |
 
 新增共享协议后重新运行 `pnpm run build:packages`。修改品牌资源后执行 `pnpm run assets:prepare`；官网下一次构建会自动取用同一份品牌资源。请不要直接编辑平台的 `public/brand/` 或 `public/cloudfn-upload.js`，它们是生成文件。
 
@@ -79,23 +82,29 @@ docker compose --project-directory apps/platform -f apps/platform/compose.yaml u
 
 ## 官网单独部署
 
-编辑 `apps/website/site.config.json`，域名已配置为 `https://cloudfn.cn`。主办者名称、公开邮箱及尚未提供的真实备案信息仍保持原状态；已有真实编号时再配置。
+编辑 `apps/website/site.config.json`，官网域名 `site.url` 已配置为 `https://www.cloudfn.cn`；`platform.consoleUrl` 统一维护真实控制台根地址，指向 https://console.cloudfn.cn。使用自己的平台部署时，更新此字段并重新构建。
+
+首页恢复首屏运行和三种固定示例。默认的云端模式向同源 `/api/playground/{hello,transform,validate}` 发起请求，由官网 Node 网关使用服务端凭据调用平台已发布函数；本地模式则只在浏览器执行同一份固定示例。页面区分两种结果，未配置云端服务时不会把本地运行显示为真实云端调用。进入控制台后可管理自己的函数。文档搜索、文章切换和代码复制等功能使用官网 JavaScript。
+
+主办者名称、公开邮箱及尚未提供的真实备案信息仍保持原状态；已有真实编号时再配置。
 
 ```bash
 pnpm run release:website
 ```
 
-将 `apps/website/dist/` **内部内容**上传到静态网站根目录。官网发布产物不需要 pnpm、Node.js、数据库或平台服务，构建输出也不包含平台业务代码。
+完整官网部署使用 `apps/website/server/index.mjs` 提供静态页面和固定示例网关，运行环境为 Node.js 24。配置 `CLOUDFN_PLATFORM_URL`、演示工作空间、三个已发布函数及受限调用凭据后启动官网服务。`tooling/init-website-demo.mjs` 用于初始化专用演示函数和调用密钥；具体参数、环境文件及 Docker 部署步骤见下面的官网文档。
 
-配置及 Nginx/Docker 说明见 [官网说明](apps/website/README.md) 和 [部署文档](docs/website/DEPLOYMENT.zh-CN.md)。
+平台仍按上述两种宿主之一独立运行。仅上传 `apps/website/dist/` 到静态托管时，可使用本地示例和控制台入口；首页真实云调用还需要同域的调用网关。管理员凭据和演示调用密钥不写入公开页面或 `site.config.json`。
+
+配置及 Nginx/Docker 说明见 [官网说明](apps/website/README.md)、[第一版恢复说明](docs/website/FIRST-VERSION-RESTORE.md) 和 [部署文档](docs/website/DEPLOYMENT.zh-CN.md)。
 
 ## 共享包边界
 
 - `contracts` 只放公共数据协议与纯常量，不放数据库连接、私钥、宿主对象或运行副作用。
 - `upload-client` 独立提供上传会话与字节上传 API，保持平台的 `/cloudfn-upload.js` 浏览器入口。
 - `brand` 保存权威资源，平台和官网在各自构建时复制到发布目录。
-- `packages` 不反向依赖 `apps`；官网不依赖平台业务服务。
+- `packages` 不反向依赖 `apps`；官网构建只消费品牌包，通过平台 HTTP 接口运行固定演示、通过控制台链接进入平台，不导入后端业务模块。
 
 内部依赖显式使用 `workspace:*`，确保从本工作区解析。外部依赖延续原锁定版本与安装策略，目录整理不附带框架升级。
 
-进一步说明见 [工作区架构与迁移记录](docs/architecture/monorepo.md)、[验证记录](docs/architecture/verification.md) 和 [文档索引](docs/README.md)。
+进一步说明见 [工作区架构与迁移记录](docs/architecture/monorepo.md)、[迁移阶段验证历史记录](docs/architecture/verification.md) 和 [文档索引](docs/README.md)。
