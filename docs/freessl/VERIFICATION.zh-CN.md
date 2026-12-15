@@ -22,7 +22,11 @@
 | Compose | 用非秘密示例配置替代尚不存在的生产 runtime.env 后，成功合并现有 cloudfn 项目；新增服务和独立卷，保留原三服务／网络 |
 | Caddy | 在现有 Caddy 镜像中执行 `caddy adapt` 成功；仅解析配置，未改线上配置、未重载、未申请本站 HTTPS 证书 |
 
-浏览器截图和 JSON 报告位于仓库根 `outputs/freessl-browser/`，属于本地忽略的验收产物。测试代码、fixture 和复现方法随源码保存。CI 已配置相同前后端检查、浏览器验收和镜像导出，但尚未实际运行远端 CI 或验收镜像启动。
+浏览器截图和 JSON 报告位于仓库根 `outputs/freessl-browser/`，属于本地忽略的验收产物。测试代码、fixture 和复现方法随源码保存。远端 [CI 49536696513](https://github.com/xujiehui/cloudfn/actions/runs/49536696513) 已成功，源码提交 `1ff25fcac7f158d1799d96a551daaddf8571e144`。前端生产构建、Go 竞态测试／vet、桌面与手机版浏览器验收、Docker 构建和镜像发布均通过。浏览器验收使用 Ubuntu 24.04 runner 预装的 Chrome，失败日志会以 CI annotation 保留；所有命令使用 Bash pipefail，防止日志管道覆盖错误。
+
+[CI 发布镜像](https://github.com/xujiehui/cloudfn/releases/tag/freessl-1ff25fcac7f158d1799d96a551daaddf8571e144) 标签为 `cloudfn-freessl:1ff25fcac7f158d1799d96a551daaddf8571e144`，压缩归档为 7,118,224 字节，并附带 SHA-256 清单。服务器已下载并加载该镜像，归档 SHA-256 为 `832542fbda7bb0b2cf27b14af8e7648590707598e8b432f2baabe0aa38ea9f37`，与 GitHub 官方发布清单一致。资产 CDN 直连多次中断，镜像文件最终经 ghfast.top 下载；校验清单直接从 GitHub 获取，未通过校验的文件不加载。尚未启用公网路由。
+
+实际 CI 镜像在生产主机使用临时 keyring、独立一次性数据卷和 loopback 8191 端口完成隔离验收：非 root（UID 65532）、只读根文件系统、0.5 CPU／512 MiB 限制、健康检查、静态资源与安全头、未登录 API 拒绝、测试入口及私密文件不可访问、监控令牌鉴权、数据库 0600／SQLite WAL、重启持久化、正常停止和数据库完整性均通过。该检查未发信、未签发证书，也未创建用户或任务；测试容器与卷已清理。报告及复现脚本保存在 `/opt/cloudfn/freessl-releases/1ff25fcac7f1/container-smoke.json` 和 `container-smoke.py`。
 
 ## 现有应用回归
 
@@ -31,7 +35,7 @@
 - `pnpm run check:website` 通过，包括 22 个官网测试。
 - 上传 SDK 的 15 个测试通过。
 - 平台完整测试最终复核：310／310 通过。较早一次运行及单独复核曾在不同排队测试中出现 500ms 超时；随后完整复核通过。此文件及调度器未在本次实现中修改，保留这一计时敏感性记录。
-- 现网只读核查：官网 HTTPS 首页返回 200，示例网关状态为 configured；控制台未登录访问返回鉴权 401。未执行带账户的线上控制台和云函数调用回归。
+- 现网只读核查：官网 HTTPS 首页返回 200，示例网关状态为 configured；控制台未登录 GET 返回 303 并跳转 `/auth/login`，HEAD 返回鉴权 401。未执行带账户的线上控制台和云函数调用回归。
 
 ## 上线前必须补齐与实测
 
@@ -39,9 +43,32 @@
 2. 分别准备 DNSPod、阿里云和 Cloudflare 的专用测试区域、最小权限凭据。使用独立 staging 数据卷，执行根域名、子域名、通配符、同记录并发、混合平台签发；核对实际 TXT 创建和清理。
 3. 在真实 DNS／ACME staging 中验证错误密钥、云端授权撤销、传播超时、CAA、429／Retry-After、API 故障及中断后的清理。已有本地模拟测试不能替代这些步骤。
 4. 准备并分开保存主密钥、数据库备份和监控令牌，指定独立备份位置；使用实际卷执行恢复演练，接入运维告警与接收人。
-5. 在 CI 构建并审核镜像，验收非 root 启动、卷权限、512 MiB 限制、健康检查和停止／恢复。当前服务器可用磁盘约 2 GiB（检查期间下载了开发依赖）；上线前按方案扩容或清理确认可移除的缓存，保留镜像和备份余量。
+5. CI 构建及镜像隔离验收已完成，生产配置仍待启用。已清理本次开发产生的 Go 构建缓存，镜像加载后磁盘可用约 3.3 GiB；未清理现网镜像或数据卷。正式运行后需持续监控磁盘与备份余量。
 6. 添加 `freessl.cloudfn.cn` DNS 解析，确认 Caddy 的实际私网地址，将提供的路由加入现有配置；本站 HTTPS 由 Caddy 负责。
 7. 新建 production 数据卷，切换正式 CA 后完成至少一张真实证书签发。以 OpenSSL 或系统 X.509 工具验证信任链、SAN、有效期、私钥公钥匹配，再测试真实文件安装与续期提醒。
 8. 先开放小规模试用，记录签发耗时、队列、内存、邮件投递、磁盘增长与失败原因；完成带账户的原官网／控制台／云函数回归，再扩大至容量目标。
 
-目前未取得实际 SMTP／测试 DNS 凭据及独立备份位置，未执行真实签发、发信、DNS 修改、Caddy 重载或生产部署。服务条款和隐私说明已有页面，主办者和服务联系信息需要部署者按真实资料核定。
+已取得并验收 CI 镜像；目前未取得实际 SMTP／测试 DNS 凭据及独立备份位置，未执行真实签发、发信、DNS 修改、Caddy 重载或公开服务部署。服务条款和隐私说明已有页面，主办者和服务联系信息需要部署者按真实资料核定。
+
+## 公网部署准备进度（2026-12-15）
+
+- 部署源码在独立分支 `codex/freessl-deploy-20261215`，首次实现提交为 `9ccb8eeb56d625f1dd889c18abac6a6c0f1c9c35`。原工作区的备案资料修改保留，未混入部署提交。
+- 已推送 GitHub，修复浏览器环境后，[完整 CI](https://github.com/xujiehui/cloudfn/actions/runs/49536696513) 及镜像发布成功。公开的预发布只包含镜像与摘要，不含实际部署配置或秘密。
+- 现网 Compose 和 Caddy 配置已备份到 `/opt/cloudfn/deployment-backups/before-freessl-20261215/`。候选配置仅增加 FreeSSL 服务和数据卷；逐项核对现有服务、卷及网络保持一致，Caddy 候选配置解析成功，尚未重载。当前候选目录为 `/opt/cloudfn/freessl-releases/1ff25fcac7f1/`，镜像固定到完整提交 SHA。
+- `/etc/cloudfn/freessl/` 已准备互相独立的生产／staging 主密钥、单独监控令牌及不完整的 `runtime.env.pending`，均保存在私有目录中，未加入镜像或源码仓库。
+- 运行中的官网、控制台及 Caddy 容器仍健康；最新只读检查官网入口 HTTP 200、控制台入口 HTTP 303 跳转登录。现网 Compose／Caddy 内容与部署前备份 SHA-256 完全一致。`freessl.cloudfn.cn` 尚无 DNS 解析，尚未创建 FreeSSL 生产容器或数据卷。
+- 仍待实际 SMTP／管理员与联系邮箱、域名 DNS 操作权限、三家测试域名及凭据、独立备份位置。候选配置和主密钥准备完成不代表公开服务已经可用。
+
+## 继续上线所需配置
+
+请将秘密直接保存在服务器私有目录，避免通过聊天、Git 或环境日志传递：
+
+| 配置 | 待提供内容 |
+| --- | --- |
+| 邮件 | SMTP 主机、端口、用户名、实际发件地址与域名验证；密码文件 `/etc/cloudfn/freessl/smtp-password`（0600、UID 65532 可读） |
+| 维护身份 | `FREESSL_CONTACT_EMAIL`、`FREESSL_ADMIN_EMAILS`，以及服务条款所需的真实主办者／联系资料 |
+| 站点 DNS | 能为 `cloudfn.cn` 添加 `freessl` A 记录的授权，目标 `124.221.10.208`；当前主机无对应 DNS API 凭据或可用实例角色 |
+| 三平台验收 | DNSPod、阿里云 DNS、Cloudflare 的专用测试区域与限定权限凭据文件路径 |
+| 备份／告警 | 独立数据库备份目的地、与数据库分开存放 keyring 的位置，以及运维通知接收渠道 |
+
+补齐后使用独立 staging 卷验收真实 SMTP 和三平台 DNS／ACME，再启用全新 production 卷、DNS 和 Caddy 路由，完成真实生产证书及原站点回归。`runtime.env.pending` 不能直接作为可用生产配置。
