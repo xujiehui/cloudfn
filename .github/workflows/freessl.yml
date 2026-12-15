@@ -9,7 +9,10 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,9 +37,12 @@ jobs:
       - name: Install Playwright
         id: playwright-install
         run: python -m pip install --disable-pip-version-check playwright==1.60.0 2>&1 | tee /tmp/freessl-playwright-install.log
-      - name: Install Chromium
+      - name: Use runner Chrome
         id: chromium-install
-        run: python -m playwright install --with-deps --no-shell chromium 2>&1 | tee /tmp/freessl-chromium-install.log
+        run: |
+          freessl_chrome=$(command -v google-chrome)
+          "$freessl_chrome" --version 2>&1 | tee /tmp/freessl-chromium-install.log
+          printf 'FREESSL_CHROMIUM=%s\n' "$freessl_chrome" >> "$GITHUB_ENV"
       - name: Report browser setup failure
         if: failure() && (steps.playwright-install.outcome == 'failure' || steps.chromium-install.outcome == 'failure')
         run: |
