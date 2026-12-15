@@ -50,10 +50,11 @@ jobs:
                   print(f'::error title=FreeSSL {name} setup::{detail}')
           PY
       - name: Desktop and mobile browser acceptance
+        id: browser-acceptance
         working-directory: apps/freessl
         run: |
           set -euo pipefail
-          go test -c -o /tmp/freessl-browser.test ./server
+          go test -c -o /tmp/freessl-browser.test ./server 2>&1 | tee /tmp/freessl-fixture-build.log
           FREESSL_BROWSER_FIXTURE=1 /tmp/freessl-browser.test -test.timeout 10m -test.run '^TestBrowserFixture$' -test.v > /tmp/freessl-fixture.log 2>&1 &
           fixture_pid=$!
           trap 'kill -TERM "$fixture_pid" 2>/dev/null || true' EXIT
@@ -61,7 +62,19 @@ jobs:
             if curl --fail --silent http://127.0.0.1:18090/healthz > /dev/null; then break; fi
             sleep 1
           done
-          python tests/browser.py
+          python tests/browser.py 2>&1 | tee /tmp/freessl-browser.log
+      - name: Report browser acceptance failure
+        if: failure() && steps.browser-acceptance.outcome == 'failure'
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for name in ('fixture-build', 'fixture', 'browser'):
+              path = Path(f'/tmp/freessl-{name}.log')
+              if path.exists() and path.stat().st_size:
+                  detail = path.read_text(errors='replace')[-7000:]
+                  detail = detail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  print(f'::error title=FreeSSL {name} acceptance::{detail}')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
