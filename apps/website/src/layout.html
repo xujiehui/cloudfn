@@ -14,8 +14,8 @@
   <link rel="icon" href="/assets/brand/cloudfn-icon.svg" type="image/svg+xml">
   <link rel="alternate icon" href="/assets/brand/favicon.ico">
   <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
-  <link rel="stylesheet" href="/assets/information.css">
-  <link rel="stylesheet" href="/assets/footer.css">
+  <link rel="stylesheet" href="/assets/information.css?v=footer-polish-20261215">
+  <link rel="stylesheet" href="/assets/footer.css?v=footer-polish-20261215">
   <script src="/assets/information.js" defer></script>
 </head>
 <body data-page="{{PAGE_KEY}}">
@@ -37,7 +37,7 @@
 
   <main id="main">{{PAGE_CONTENT}}</main>
 
-  <footer class="site-footer">
+  <footer class="site-footer site-footer-compact">
     <div class="container">
       <div class="footer-main">
         <div class="footer-brand">
@@ -46,7 +46,6 @@
             <span class="brand-name">CloudFn <span>Lite</span></span>
           </a>
           <p>轻量云函数，让创造多一点空间。</p>
-          <p class="footer-scope">项目介绍、技术文档与云函数运行示例。</p>
         </div>
         <div class="footer-column">
           <h2>了解项目</h2>
@@ -64,7 +63,7 @@
       <div class="footer-bottom footer-legal">
         <p class="footer-copyright">© {{YEAR}} {{COPYRIGHT_HOLDER}}</p>
         <div class="footer-filings" aria-label="备案信息">{{FILING_LINKS}}</div>
-        <div class="footer-actions"><a href="#main">回到顶部</a></div>
+        <div class="footer-actions"><a class="footer-backtop" href="#main">回到顶部 <span aria-hidden="true">↑</span></a></div>
       </div>
     </div>
   </footer>

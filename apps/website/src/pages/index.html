@@ -14,8 +14,8 @@
   <meta name="color-scheme" content="light">
   <title>{{PAGE_TITLE}}</title>
   <link rel="icon" type="image/svg+xml" href="/assets/brand/cloudfn-icon.svg">
-  <link rel="stylesheet" href="/assets/styles.css">
-  <link rel="stylesheet" href="/assets/footer.css">
+  <link rel="stylesheet" href="/assets/styles.css?v=footer-polish-20261215">
+  <link rel="stylesheet" href="/assets/footer.css?v=footer-polish-20261215">
   <script src="/assets/app.js" type="module"></script>
 </head>
 <body>
@@ -247,12 +247,14 @@
     </section>
   </main>
 
-  <footer class="site-footer container">
-    <div class="footer-main"><div class="footer-brand"><a class="brand" href="/"><img src="/assets/brand/cloudfn-mark.svg" width="34" height="34" alt=""><span>CloudFn <span class="brand-lite">Lite</span></span></a><p>轻量云函数，让创造多一点空间。</p><span class="footer-caption">Built for developers. Made for ideas.</span></div><div class="footer-column"><h3>产品</h3><a href="#features">核心能力</a><a href="#scenarios">应用场景</a><a href="#playground">在线示例</a></div><div class="footer-column"><h3>开发者</h3><a href="/docs.html?article=quickstart">快速入门</a><a href="/docs.html?article=functions">函数协议</a><a href="/docs.html?article=deployment">部署指南</a></div><div class="footer-column"><h3>了解更多</h3><a href="/docs.html?article=limits">运行边界</a><a href="/docs.html?article=changelog">更新日志</a><a href="{{CONSOLE_URL}}" target="_blank" rel="noopener noreferrer">产品控制台</a></div></div>
+  <footer class="site-footer site-footer-home">
+    <div class="container">
+    <div class="footer-main"><div class="footer-brand"><a class="brand" href="/"><img src="/assets/brand/cloudfn-mark.svg" width="34" height="34" alt=""><span>CloudFn <span class="brand-lite">Lite</span></span></a><p>轻量云函数，让创造多一点空间。</p></div><div class="footer-column"><h3>产品</h3><a href="#features">核心能力</a><a href="#scenarios">应用场景</a><a href="#playground">在线示例</a></div><div class="footer-column"><h3>开发者</h3><a href="/docs.html?article=quickstart">快速入门</a><a href="/docs.html?article=functions">函数协议</a><a href="/docs.html?article=deployment">部署指南</a></div><div class="footer-column"><h3>了解更多</h3><a href="/docs.html?article=limits">运行边界</a><a href="/docs.html?article=changelog">更新日志</a><a href="{{CONSOLE_URL}}" target="_blank" rel="noopener noreferrer">产品控制台</a></div></div>
     <div class="footer-bottom footer-legal">
       <span class="footer-copyright">© <span id="year">{{YEAR}}</span> {{COPYRIGHT_HOLDER}}</span>
       <div class="footer-filings" aria-label="备案信息">{{FILING_LINKS}}</div>
-      <div class="footer-actions"><span class="footer-tagline">让代码轻一点，让可能多一点。</span><button class="back-top" id="back-top" type="button">回到顶部</button></div>
+      <div class="footer-actions"><button class="footer-backtop" id="back-top" type="button">回到顶部 <span aria-hidden="true">↑</span></button></div>
+    </div>
     </div>
   </footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
