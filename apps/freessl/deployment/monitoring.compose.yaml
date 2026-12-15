@@ -1,0 +1,12 @@
+# Optional third Compose fragment, after deployment/compose.yaml.
+services:
+  freessl:
+    environment:
+      FREESSL_METRICS_TOKEN_FILE: /run/secrets/metrics-token
+    volumes:
+      - type: bind
+        source: /etc/cloudfn/freessl/metrics-token
+        target: /run/secrets/metrics-token
+        read_only: true
+        bind:
+          create_host_path: false

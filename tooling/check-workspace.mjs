@@ -8,6 +8,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const expected = new Map([
   ['apps/platform', '@cloudfn/platform'],
   ['apps/website', '@cloudfn/website'],
+  ['apps/freessl', '@cloudfn/freessl'],
   ['packages/contracts', '@cloudfn/contracts'],
   ['packages/brand', '@cloudfn/brand'],
   ['packages/upload-client', '@cloudfn/upload-client'],
@@ -71,4 +72,4 @@ assert.equal(await digest(path.join(root, 'apps/platform/public/cloudfn-upload.j
 assert.equal(await exists(path.join(root, 'apps/website/src/assets/brand')), false, 'Brand authoring belongs in packages/brand');
 const lock = await readFile(path.join(root, 'pnpm-lock.yaml'), 'utf8');
 for (const directory of expected.keys()) assert(lock.includes('\n  ' + directory + ':'), 'Lockfile is missing importer: ' + directory);
-console.log('Workspace checks passed: five packages, dependency boundaries, one lockfile, and synchronized public assets.');
+console.log('Workspace checks passed: ' + expected.size + ' packages, dependency boundaries, one lockfile, and synchronized public assets.');

@@ -1,0 +1,10 @@
+**/node_modules
+**/.sites-runtime
+**/dist
+**/data
+**/*.sqlite*
+.git
+outputs
+**/.env*
+**/*.pem
+**/*.key

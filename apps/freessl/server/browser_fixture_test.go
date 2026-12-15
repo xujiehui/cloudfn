@@ -1,0 +1,54 @@
+package main
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"syscall"
+	"testing"
+)
+
+// This opt-in fixture is compiled only into the Go test binary. The production
+// executable has neither a mailbox endpoint nor fake mail/DNS/CA providers.
+func TestBrowserFixture(t *testing.T) {
+	if os.Getenv("FREESSL_BROWSER_FIXTURE") != "1" {
+		t.Skip("opt-in local browser fixture")
+	}
+	a, mail, _, _ := testApp(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:18090")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.cfg.Origin = "http://" + listener.Addr().String()
+	staticDir := "dist"
+	if _, e := os.Stat(filepath.Join(staticDir, "index.html")); e != nil {
+		staticDir = "../dist" // go test starts in the server package directory.
+	}
+	a.cfg.StaticDir, err = filepath.Abs(staticDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(a.cfg.StaticDir, "index.html")); err != nil {
+		t.Fatal("build the frontend before starting the browser fixture")
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /_fixture/mailbox", func(w http.ResponseWriter, r *http.Request) {
+		code := regexp.MustCompile(`\b[0-9]{8}\b`).FindString(mail.latest(r.URL.Query().Get("email")))
+		writeJSON(w, 200, map[string]string{"code": code})
+	})
+	mux.Handle("/", a.routes())
+	server := &http.Server{Handler: mux}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); a.background(ctx) }()
+	go func() { _ = server.Serve(listener) }()
+	t.Logf("browser fixture ready: %s", a.cfg.Origin)
+	<-ctx.Done()
+	_ = server.Close()
+	<-done
+}

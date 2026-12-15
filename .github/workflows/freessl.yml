@@ -1,0 +1,99 @@
+name: FreeSSL checks and image
+on:
+  pull_request:
+    paths: ['apps/freessl/**', 'packages/brand/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.github/workflows/freessl.yml']
+  push:
+    paths: ['apps/freessl/**', 'packages/brand/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.github/workflows/freessl.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.0'
+          cache-dependency-path: apps/freessl/go.sum
+      - run: pnpm install --filter @cloudfn/freessl --frozen-lockfile
+      - run: pnpm --filter @cloudfn/freessl build
+      - run: go test -race -count=1 ./server/...
+        working-directory: apps/freessl
+      - run: go vet ./server/...
+        working-directory: apps/freessl
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.60.0 && python -m playwright install --with-deps chromium
+      - name: Desktop and mobile browser acceptance
+        working-directory: apps/freessl
+        run: |
+          set -euo pipefail
+          go test -c -o /tmp/freessl-browser.test ./server
+          FREESSL_BROWSER_FIXTURE=1 /tmp/freessl-browser.test -test.timeout 10m -test.run '^TestBrowserFixture$' -test.v > /tmp/freessl-fixture.log 2>&1 &
+          fixture_pid=$!
+          trap 'kill -TERM "$fixture_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:18090/healthz > /dev/null; then break; fi
+            sleep 1
+          done
+          python tests/browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: freessl-browser-${{ github.sha }}
+          path: |
+            outputs/freessl-browser/*.png
+            outputs/freessl-browser/report.json
+          retention-days: 7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/freessl/Dockerfile
+          tags: cloudfn-freessl:${{ github.sha }}
+          outputs: type=docker,dest=/tmp/freessl-image.tar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: actions/upload-artifact@v4
+        with:
+          name: freessl-image-${{ github.sha }}
+          path: /tmp/freessl-image.tar
+          retention-days: 7
+  release-image:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/codex/freessl-')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: freessl-image-${{ github.sha }}
+          path: image
+      - name: Publish immutable deployment image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gzip -n image/freessl-image.tar
+          cd image
+          sha256sum freessl-image.tar.gz > SHA256SUMS
+          cat > release-notes.md <<'EOF'
+          Deployment image for CloudFn FreeSSL, built and tested by CI.
+
+          This prerelease contains no production configuration or secrets.
+          Loading this image does not change DNS or deploy the public service.
+          Verify SHA256SUMS before loading the image.
+          EOF
+          gh release create "freessl-${GITHUB_SHA}" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "FreeSSL deployment ${GITHUB_SHA:0:12}" \
+            --notes-file release-notes.md freessl-image.tar.gz SHA256SUMS

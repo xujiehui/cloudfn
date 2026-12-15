@@ -7,6 +7,8 @@
 | [平台说明](../apps/platform/README.md) | 云函数、API、两种宿主、运行配置 |
 | [平台官网与运行资料](platform/) | 文件上传、多租户、性能和并发资料 |
 | [交互官网与真实云调用](../apps/website/README.md) | www.cloudfn.cn 首页、文档、云端／本地示例与服务配置 |
+| [FreeSSL 应用与部署](../apps/freessl/README.md) | 独立 ACME 服务、DNS 授权、加密托管、自动续期、备份及监控 |
+| [FreeSSL 验收记录](freessl/VERIFICATION.zh-CN.md) | 本地协议／隔离／浏览器验证结果与真实 DNS、SMTP、生产上线待办 |
 | [第一版官网恢复](website/FIRST-VERSION-RESTORE.md) | 方案 A 品牌、恢复范围、真实调用路径及验收要求 |
 | [官网部署](website/DEPLOYMENT.zh-CN.md) | 平台初始化、Node、Nginx、独立与联合 Docker 部署 |
 | [2026-12-15 生产部署验收](website/PRODUCTION-20261215.zh-CN.md) | 实际上线版本、域名、真实调用、浏览器检查及回滚位置 |

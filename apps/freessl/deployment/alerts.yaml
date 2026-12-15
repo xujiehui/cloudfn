@@ -1,0 +1,33 @@
+groups:
+  - name: cloudfn-freessl
+    rules:
+      - alert: FreeSSLUnavailable
+        expr: up{job="cloudfn-freessl"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "FreeSSL 监控不可达，请检查服务与监控凭据"
+      - alert: FreeSSLQueueStalled
+        expr: freessl_oldest_queued_seconds > 900
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "FreeSSL 可执行任务排队超过 15 分钟"
+      - alert: FreeSSLDNSCleanupPending
+        expr: freessl_dns_cleanup_pending > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "FreeSSL DNS 验证记录持续未能清理"
+      - alert: FreeSSLMailFailed
+        expr: freessl_mail_failed > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "FreeSSL 邮件通知投递失败，检查 SMTP"
+      - alert: FreeSSLCertificateExpiring
+        expr: freessl_certificates_expiring > 0
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "FreeSSL 受管理证书距离到期不足三天，请检查续期"

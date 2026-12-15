@@ -1,0 +1,178 @@
+# CloudFn FreeSSL
+
+独立的公开证书申请应用，目标地址为 https://freessl.cloudfn.cn。React / TypeScript 前端、Go 1.26 后端、lego v5.10.3、SQLite WAL 与持久任务队列。现有 CloudFn 云函数运行时不参与证书签发。
+
+支持邮箱验证码登录、腾讯云 DNSPod／阿里云 DNS／Cloudflare 授权、单域名／多域名／通配符、RSA-2048／ECDSA P-256、自动续期、PEM／ZIP 下载、全版本吊销、邮件通知、账户停用与管理员审计。**续期成功后，用户仍需安装新证书和配套私钥。**
+
+## 本地运行
+
+需要 Node.js 24.24.0、pnpm 11.25.0、Go 1.26.0。工作区只使用根 pnpm 锁文件；Go 依赖由本应用的 go.mod / go.sum 固定。
+
+```bash
+# 仓库根目录
+pnpm install --filter @cloudfn/freessl --frozen-lockfile
+pnpm --filter @cloudfn/freessl build
+cd apps/freessl
+go build -trimpath -o dist/freessl ./server
+install -d -m 700 data/private
+dist/freessl keygen data/private/keyring
+```
+
+按 [运行配置示例](deployment/runtime.env.example) 配置实际 SMTP 和联系邮箱。密码文件需要 0600，目录需要 0700；不要将密钥、环境文件或生成的证书放进仓库、dist 或公开目录。
+
+```bash
+export FREESSL_PUBLIC_ORIGIN=http://127.0.0.1:8090
+export FREESSL_LISTEN=127.0.0.1:8090
+export FREESSL_DB_PATH=data/freessl-staging.sqlite
+export FREESSL_KEY_FILE=data/private/keyring
+export FREESSL_ACME_ENV=staging
+export FREESSL_CONTACT_EMAIL=你的运维邮箱
+export FREESSL_ADMIN_EMAILS=你的管理员邮箱
+export FREESSL_MAIL_FROM=实际发件邮箱
+export FREESSL_SMTP_HOST=实际SMTP主机
+export FREESSL_SMTP_PORT=587
+export FREESSL_SMTP_USER=实际SMTP用户名
+export FREESSL_SMTP_PASSWORD_FILE=data/private/smtp-password
+dist/freessl
+```
+
+SMTP 强制使用经过 CA 验证的 STARTTLS 或 465 隐式 TLS。没有日志验证码、邮件旁路或内置测试账号。首次成功验证的邮箱创建独立账户；管理员权限仅由部署配置中的邮箱白名单决定。
+
+开发前端可运行 `pnpm dev:freessl`，Vite 将 `/api` 代理到 127.0.0.1:8090；这时后端的 `FREESSL_PUBLIC_ORIGIN` 应设为实际 Vite 地址（例如 http://127.0.0.1:5173）。
+
+## 接口与权限
+
+写操作要求同源 Origin 和 `Content-Type: application/json`。Cookie 是 HttpOnly、SameSite=Strict，HTTPS 下使用 Secure 与 `__Host-` 前缀。会话 12 小时有效，涉及私钥下载、DNS 凭据变更、账户停用和吊销时要求最近 10 分钟内验证邮箱。OTP 为 8 位随机数、10 分钟有效、最多尝试 5 次，数据库只保存带密钥摘要。
+
+| 接口 | 行为 |
+| --- | --- |
+| `POST /api/auth/code`、`verify`、`logout` | 发送验证码、验证登录、撤销会话 |
+| `GET /api/auth/me`、`POST /api/auth/disable` | 当前身份、停用本人账户 |
+| `GET/POST /api/dns-credentials` | 授权列表、新增加密凭据 |
+| `PUT/DELETE /api/dns-credentials/{id}` | 更新凭据、停用授权；从不回显密钥 |
+| `POST /api/dns-credentials/{id}/test` | 排队验证 DNS 写入与传播，完成后清理 |
+| `GET/POST /api/certificates` | 列表、创建异步申请 |
+| `GET/PATCH /api/certificates/{id}` | 详情、修改 `autoRenew` |
+| `POST /api/certificates/{id}/reissue`、`revoke` | 异步重签、吊销所有版本 |
+| `GET /api/certificates/{id}/versions/{version}/download?file=...` | `bundle.zip`（默认）、`cert.pem`、`chain.pem`、`fullchain.pem`、`privkey.pem` |
+| `GET /api/jobs`、`/api/jobs/{id}` | 本人任务列表和状态 |
+| `GET /api/admin/overview`、`POST /api/admin/users/{id}` | 管理员指标／审计、停用或恢复账户 |
+| `POST /api/admin/jobs/{id}/retry` | 管理员近期验证后重新排队失败任务；保留原任务与审计 |
+| `GET /internal/metrics` | 独立监控令牌保护的 Prometheus 指标，Caddy 公网入口拒绝此路径 |
+| `GET /api/config`、`GET /healthz` | 公开非秘密配置、数据库存活检查 |
+
+创建证书请求：
+
+```json
+{
+  "name": "我的网站",
+  "keyType": "rsa2048",
+  "autoRenew": true,
+  "bindings": [
+    { "domain": "example.com", "credentialId": "已保存的授权ID" },
+    { "domain": "*.example.com", "credentialId": "已保存的授权ID" }
+  ]
+}
+```
+
+异步接口返回 HTTP 202 和 `jobId`，创建证书额外返回 `id`。提交时携带 `Idempotency-Key` 可避免重复请求创建任务。域名逐项绑定本人 DNS 授权，不同区域可以使用不同平台。域名与其通配符共用 TXT 名称，必须使用同一项授权。仅接受公开 DNS 名称，不接受 IP、URL、保留域名或任意 CA 地址。
+
+### DNS 凭据字段
+
+| provider | secrets | 权限 |
+| --- | --- | --- |
+| `dnspod` | `secretId`、`secretKey` | 域名／区域查询、记录查询、新增和删除 |
+| `alidns` | `accessKeyId`、`accessKeySecret` | 区域查询、记录查询、新增和删除 |
+| `cloudflare` | `apiToken` | 限定 Zone 的 Zone:Read 和 DNS:Edit |
+
+每项授权绑定明确的 `zone`，如 `example.com`。按云厂商实际支持的粒度限制权限；某些列表查询可能需要额外的只读权限。不要使用主账户密码或 Cloudflare Global API Key。
+
+## 签发、续期和故障恢复
+
+- 默认 100 个账户、1,000 张有效证书、每账户 10 张有效证书、每张最多 10 个域名、每账户滚动 24 小时内 3 次新签／手动重签。排队和运行中的签发预占证书名额；失败申请和已过期版本不占有效名额，重新签发时再次检查容量。自动续期单独排队、优先处理。
+- 每次签发／续期都在每个实际验证名称写入随机 TXT 探针并验证传播，证明当前授权仍可用；不依赖 CA 缓存的域名授权。ACME 成功后主动停用对应授权缓存。独立的“测试授权”任务使用区域内随机名称。
+- 全局并发为 2，同一 DNS 区域和实际 TXT 名称通过数据库锁串行处理，包括重叠区域与 CNAME 目标。任务保存重试时间与租约，启动时恢复被中断任务，先清理旧记录再重试。
+- 在 DNS API 调用前加密记录写入日志，保存当时的授权快照；删除时匹配本次 TXT 值。Cloudflare 使用支持重启恢复的记录查询／删除适配；DNSPod 和阿里云清理包含准确名称过滤和分页。
+- 每次续期生成新的私钥，保留历史版本；吊销会逐个吊销全部版本，成功后才更新最终状态。
+- 优先使用 ARI 建议窗口，遵守 ARI 查询间隔；无可用 ARI 时，在实际证书生命周期约三分之二处续期。支持有效期缩短，不固定天数。
+- 暂时错误最多自动重试 5 次，遵守 CA `Retry-After`；失败保留已有证书，通知用户。终止失败设置冷却期，避免调度器不断重新创建失败任务。更新 DNS 授权或手动切换续期开关可重新检查。
+- 证书有效期与域名会出现在 CA 和公开 CT 日志中。平台的临期提醒针对受管理证书，不代表已经检测用户服务器实际安装的证书。
+- 所有 vendor 错误均转换为固定、安全的错误信息，不向日志／浏览器暴露原始 API 请求、DNS 密钥或私钥。
+
+## 密钥、备份与恢复
+
+凭据、证书材料、ACME 账户密钥和 DNS 操作日志使用 AES-256-GCM，AAD 绑定数据类型、用户及记录 ID。主密钥不在数据库中，丢失主密钥将无法恢复这些材料。
+
+主密钥文件为 `key-id:base64-32-byte-key`，每行一把密钥，首行为当前加密密钥。文件权限必须为 0600（只读 0400 也可），拥有者为服务 UID。数据库与 keyring 分开备份。
+
+维护操作均要求先停止服务，由同一数据库的 OS 文件锁防止与运行进程并发：
+
+```bash
+dist/freessl backup /data/freessl.sqlite /private-backups/freessl-20261215
+dist/freessl restore /private-backups/freessl-20261215 /new-data/freessl.sqlite /private/keyring
+dist/freessl rewrap /data/freessl.sqlite /private/new-keyring
+```
+
+备份通过 SQLite `VACUUM INTO` 生成一致性数据库，附带 SHA-256 清单及所需密钥 ID。恢复检查摘要和全部密文，拒绝覆盖已有目标。轮换时先在 keyring 首行添加新的随机密钥并保留旧行，运行 `rewrap`；确认全部材料能读取及备份已更新后，再移除旧密钥。轮换会撤销旧会话与未使用验证码。
+
+## 部署与上线验收
+
+1. CI 工作流 `.github/workflows/freessl.yml` 构建、测试并导出 Docker 镜像；生产服务器只加载／拉取审核后的镜像。后端以 UID 65532 运行，独立 SQLite 数据卷，0.5 CPU／512 MiB 限制。
+2. 使用 `deployment/compose.yaml` 作为现有编排的合并片段，保持原项目名及私有网络；挂载主密钥、SMTP 密码和非秘密运行配置。私有文件须由 UID 65532 读取。
+3. 测试环境使用独立数据库／卷。应用记录数据库的 ACME 环境，拒绝把 staging 数据库直接切换为 production。
+4. 在三家 DNS 平台准备专用测试域名和限定权限凭据，完成 staging 的根域名、通配符及混合区域签发，检查 TXT 清理和失败恢复。
+5. 增加 `freessl.cloudfn.cn` 到目标服务器的 DNS 解析，合并 `deployment/Caddyfile`。确认可信代理 IP 与实际 Caddy 地址一致，前置代理覆盖客户端转发头。
+6. 在全新 production 数据卷完成至少一次真实签发，检查系统信任链、域名集合和私钥匹配；验证邮件投递与安装文档。
+7. 小规模开放注册，监控管理员面板中的排队／失败任务、待清理 DNS、失败邮件和健康端点。对长期排队、清理记录及邮件失败设置外部告警。邮件服务自身不可用时，不能依赖本站邮件作为唯一告警渠道。
+8. 验证原官网、控制台和真实云函数调用仍正常。回滚时仅切换新服务镜像和路由，保留其数据卷、密钥及原站点证书卷。
+
+当前代码包含本地隔离测试；测试 CA／DNS 结果不能替代三家真实 DNS、SMTP、正式 CA 及公网验收。实际执行结果应记录在 `docs/freessl/VERIFICATION.zh-CN.md`。
+
+### 监控与告警
+
+在生产主机私有目录生成独立的随机监控令牌文件（至少 32 字符、0600、UID 65532 可读），用 `deployment/monitoring.compose.yaml` 作为第三个合并片段挂载。主密钥和 SMTP 密码不用于监控鉴权。默认不开启该接口。
+
+本机监控代理访问 `http://127.0.0.1:8190/internal/metrics`，携带 `Authorization: Bearer ...`。令牌只存放在代理的私有凭据文件中。Prometheus 的抓取配置可使用：
+
+```yaml
+scrape_configs:
+  - job_name: cloudfn-freessl
+    metrics_path: /internal/metrics
+    static_configs:
+      - targets: ['127.0.0.1:8190']
+    authorization:
+      type: Bearer
+      credentials_file: /private/freessl-metrics-token
+rule_files:
+  - /etc/prometheus/freessl-alerts.yaml
+```
+
+将 `deployment/alerts.yaml` 安装到上述规则位置，并将 Alertmanager 接到独立于本站 SMTP 的运维通知渠道。指标覆盖排队时间、运行／失败任务、DNS 待清理、邮件失败和三天内到期的受管理证书，不含用户邮箱、域名或秘密。外部监控与接收人配置仍需部署者准备；代码仓库中的规则本身不会发送告警。
+
+### 浏览器验收
+
+构建前端后，通过仅编译进测试程序的本地 fixture 运行真实网页与 API：
+
+```bash
+# 终端一，apps/freessl 下；Ctrl+C 停止
+FREESSL_BROWSER_FIXTURE=1 go test -timeout 20m -run '^TestBrowserFixture$' -v ./server
+# 终端二，同一目录；首次运行准备浏览器依赖
+python3 -m pip install playwright==1.60.0
+python3 -m playwright install chromium
+python3 tests/browser.py
+```
+
+每次运行浏览器脚本前重启 fixture，确保测试邮箱和申请配额从空数据开始。脚本仅接受 127.0.0.1，使用测试邮件箱、内存 DNS 和测试签发器；这些入口和替身不会编译进生产二进制。覆盖 1440px 与 390px 的登录、三家授权、混合域名／通配符、响应中断后幂等重试、任务、ZIP、续期开关、运维审计与退出。截图和报告生成到根目录的 `outputs/freessl-browser/`（已忽略）。CI 同时运行此检查并保留截图。
+
+单机方案的容量目标尚需实际运行指标确认。SQLite、keyring 与服务器任一项丢失都会影响服务；CA 已完成签发但进程尚未保存结果时中断，恢复可能重新创建订单，因此正式 CA 验收还需核对重试与限额记录。
+
+## 检查
+
+```bash
+# 仓库根目录；Go 1.26 在 PATH 中
+pnpm check:freessl
+cd apps/freessl
+go vet ./server/...
+```
+
+测试包括登录／OTP 限流、跨用户访问、混合 DNS 授权、私钥下载二次验证、配额与幂等、区域锁、动态续期和 ARI、CA 限流、DNS 日志恢复、备份／恢复／密钥轮换，以及通过本地 ACME 测试服务验证真实 lego 的 CSR、签发和吊销流程。没有向生产 CA 或用户域名发送测试请求。

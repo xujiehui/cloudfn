@@ -1,0 +1,9 @@
+# Add this host block to the existing production Caddyfile.
+freessl.cloudfn.cn {
+    encode zstd gzip
+    @internal path /internal/*
+    respond @internal 404
+    reverse_proxy freessl:8090 {
+        header_up X-Forwarded-For {remote_host}
+    }
+}

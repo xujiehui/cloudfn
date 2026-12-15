@@ -8,6 +8,7 @@ CloudFn 的 pnpm 工作区。平台、cloudfn.cn 可交互官网、公共协议�
 | --- | --- | --- |
 | `apps/platform` | `@cloudfn/platform` | 云函数平台及共享控制台；保留 Workers/Vinext 和 Node.js 自托管两种宿主 |
 | `apps/website` | `@cloudfn/website` | cloudfn.cn 第一版交互官网、文档中心、平台入口与固定示例调用网关 |
+| `apps/freessl` | `@cloudfn/freessl` | freessl.cloudfn.cn 独立证书网站、Go ACME 服务、加密托管与自动续期 |
 | `packages/contracts` | `@cloudfn/contracts` | 浏览器和服务端可共享的协议、DTO、常量 |
 | `packages/brand` | `@cloudfn/brand` | 方案 A Logo、favicon 与品牌规范的唯一作者源 |
 | `packages/upload-client` | `@cloudfn/upload-client` | 独立 ESM 上传 SDK、类型声明与测试 |
@@ -37,12 +38,15 @@ pnpm run build:packages
 | --- | --- |
 | `pnpm run dev` | 开发 Workers/Vinext 平台 |
 | `pnpm run dev:website` | 构建并在本地预览官网 |
+| `pnpm run dev:freessl` | 启动 FreeSSL 前端；需另行配置并启动 Go 服务 |
+| `pnpm run build:freessl` | 构建 FreeSSL 前端与 Go 服务，需要 Go 1.26 |
+| `pnpm run check:freessl` | FreeSSL 前端类型／构建检查和 Go race 测试 |
 | `pnpm run start:website` | 使用已有 `dist/` 启动官网和调用网关；环境文件存在时加载官网 `deployment/.env` |
 | `pnpm run build:hosted` | 构建平台的 Workers 宿主，输出在 `apps/platform/dist/` |
 | `pnpm run build:selfhost` | 构建 Node 自托管控制台与沙箱，输出在 `apps/platform/selfhost-dist/`、`sandbox-dist/` |
 | `pnpm run build:website` | 生成官网 `apps/website/dist/` |
 | `pnpm run build` | 依次构建共享包、两种平台宿主和官网 |
-| `pnpm run check` | 类型、原有测试、SDK 测试、官网检查及工作区边界检查 |
+| `pnpm run check` | 类型、原有测试、SDK 测试、官网、FreeSSL 及工作区边界检查，需要 Go 1.26 |
 | `pnpm run check:website` | 官网构建、页面资源检查与调用网关测试 |
 | `pnpm run test:http` | Node 自托管的隔离 HTTP 验证；先运行 `build:selfhost` |
 | `pnpm run test:upload-cloudflare` | 使用本地 Workers 运行时验证上传协议 |
@@ -97,6 +101,10 @@ pnpm run release:website
 平台仍按上述两种宿主之一独立运行。仅上传 `apps/website/dist/` 到静态托管时，可使用本地示例和控制台入口；首页真实云调用还需要同域的调用网关。管理员凭据和演示调用密钥不写入公开页面或 `site.config.json`。
 
 配置及 Nginx/Docker 说明见 [官网说明](apps/website/README.md)、[第一版恢复说明](docs/website/FIRST-VERSION-RESTORE.md) 和 [部署文档](docs/website/DEPLOYMENT.zh-CN.md)。
+
+## FreeSSL 证书服务
+
+FreeSSL 使用独立数据库、密钥、队列、邮件和 Go 进程，通过同源 `/api` 提供证书服务。其构建与部署入口见 [FreeSSL 说明](apps/freessl/README.md)，实际检查及尚待外部配置的上线项目见 [验收记录](docs/freessl/VERIFICATION.zh-CN.md)。网站本身的 HTTPS 由 Caddy 管理；用户申请的证书由 FreeSSL 管理，续期后仍需用户下载安装。
 
 ## 共享包边界
 
