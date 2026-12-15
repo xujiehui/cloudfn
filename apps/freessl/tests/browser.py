@@ -139,6 +139,9 @@ with sync_playwright() as playwright:
     options = {"headless": True, "args": ["--no-sandbox"]}
     if os.environ.get("FREESSL_CHROMIUM"):
         options["executable_path"] = os.environ["FREESSL_CHROMIUM"]
+    else:
+        # Use full Chromium's headless mode, matching the CI browser install.
+        options["channel"] = "chromium"
     browser = playwright.chromium.launch(**options)
     results = [run(browser, 1440, "admin@example.com"), run(browser, 390, "mobile@example.com")]
     browser.close()
