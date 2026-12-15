@@ -10,6 +10,7 @@
   {{CANONICAL}}
   <link rel="icon" href="/assets/brand/cloudfn-icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/docs.css">
+  <link rel="stylesheet" href="/assets/footer.css">
   <script src="/assets/docs.js" type="module"></script>
 </head>
 <body class="docs-body">
@@ -36,8 +37,10 @@
       <noscript><p class="doc-noscript">当前显示完整的快速开始。启用 JavaScript 后可搜索并切换全部文档；也可直接<a href="{{CONSOLE_URL}}" target="_blank" rel="noopener noreferrer">在控制台运行云函数</a>。</p></noscript>
       <nav id="doc-pagination" class="doc-pagination" aria-label="上一篇和下一篇"></nav>
       <footer class="doc-article-footer"><div class="doc-footer-summary"><span>依据 CloudFn Lite v0.7.0 项目源码整理</span><a href="/index.html">返回官网</a></div>
-        <p class="doc-copyright">© {{YEAR}} {{COPYRIGHT_HOLDER}}</p>
-        <div class="website-filings" aria-label="备案信息">{{FILING_LINKS}}</div>
+        <div class="footer-legal doc-legal">
+          <p class="footer-copyright doc-copyright">© {{YEAR}} {{COPYRIGHT_HOLDER}}</p>
+          <div class="footer-filings" aria-label="备案信息">{{FILING_LINKS}}</div>
+        </div>
       </footer>
     </main>
     <aside class="doc-toc" aria-label="本页目录"><p>本页内容</p><nav id="doc-toc-nav"></nav></aside>

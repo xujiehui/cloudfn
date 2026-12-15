@@ -15,6 +15,7 @@
   <link rel="alternate icon" href="/assets/brand/favicon.ico">
   <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
   <link rel="stylesheet" href="/assets/information.css">
+  <link rel="stylesheet" href="/assets/footer.css">
   <script src="/assets/information.js" defer></script>
 </head>
 <body data-page="{{PAGE_KEY}}">
@@ -60,11 +61,11 @@
           <a href="/privacy.html">隐私说明</a>
         </div>
       </div>
-      <div class="footer-bottom">
-        <p>© {{YEAR}} {{COPYRIGHT_HOLDER}}</p>
-        <a href="#main">回到顶部</a>
+      <div class="footer-bottom footer-legal">
+        <p class="footer-copyright">© {{YEAR}} {{COPYRIGHT_HOLDER}}</p>
+        <div class="footer-filings" aria-label="备案信息">{{FILING_LINKS}}</div>
+        <div class="footer-actions"><a href="#main">回到顶部</a></div>
       </div>
-      <div class="filing-links" aria-label="备案信息">{{FILING_LINKS}}</div>
     </div>
   </footer>
   <div class="copy-status" id="copy-status" role="status" aria-live="polite"></div>

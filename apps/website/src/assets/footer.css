@@ -1,0 +1,60 @@
+/* Equal side columns keep the filing centered regardless of their content. */
+.footer-legal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.footer-copyright {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  min-width: 0;
+  margin: 0;
+}
+
+.footer-filings {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+}
+
+.footer-filings:empty { display: none; }
+.footer-filings a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  font-size: inherit;
+  white-space: nowrap;
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+.footer-filings a:hover { color: #6254df; text-decoration: underline; }
+.footer-filings a:focus-visible { outline: 3px solid #a799f5; outline-offset: 4px; }
+.footer-filings img { width: 20px; height: 20px; object-fit: contain; }
+
+.footer-actions {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  white-space: nowrap;
+}
+
+.doc-legal { margin-top: 8px; }
+
+@media (max-width: 760px) {
+  .footer-legal { grid-template-columns: minmax(0, 1fr) auto; }
+  .footer-actions { grid-column: 2; }
+  .footer-filings { grid-column: 1 / -1; grid-row: 2; }
+  .footer-tagline { display: none; }
+}
