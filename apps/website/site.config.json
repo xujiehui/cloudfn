@@ -4,7 +4,7 @@
     "title": "CloudFn Lite · 让代码，轻装上云",
     "description": "编写、调试并发布 JavaScript 云函数，管理 JSON 数据与文件。通过首页示例体验真实云函数运行，或进入控制台构建自己的服务。",
     "url": "https://www.cloudfn.cn",
-    "updatedAt": "2026-12-14"
+    "updatedAt": "2026-12-15"
   },
   "operator": {
     "name": "",
@@ -14,7 +14,7 @@
   },
   "filing": {
     "icp": {
-      "number": "",
+      "number": "粤ICP备2026157753号-2",
       "url": "https://beian.miit.gov.cn/"
     },
     "police": {

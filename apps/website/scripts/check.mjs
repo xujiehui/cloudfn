@@ -56,7 +56,16 @@ async function main() {
     if (new Set(idList).size !== idList.length) fail(filename + ' 有重复 HTML id。');
     ids.set(filename, new Set(idList));
     if (!/<main\b[^>]*>[\s\S]+?<\/main>/i.test(contents) || !/<h1\b/i.test(contents)) fail(filename + ' 缺少静态主体或 H1。');
-    if (!/<footer\b/i.test(contents) || !contents.includes('主办者：')) fail(filename + ' 缺少静态主办者页脚。');
+    const footer = contents.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/i)?.[0];
+    if (!footer) fail(filename + ' 缺少静态页脚。');
+    if (footer && config.filing.icp.number) {
+      const filing = [...footer.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)]
+        .find(match => /\bicp-filing\b/.test(attributes(match[1]).class || ''));
+      if (!filing || attributes(filing[1]).href !== config.filing.icp.url ||
+          decodeHTML(filing[2]).trim() !== config.filing.icp.number) {
+        fail(filename + ' 页脚缺少已配置的 ICP 备案号或官方查询链接。');
+      }
+    }
     if (/\{\{[A-Z_]+\}\}/.test(contents)) fail(filename + ' 仍有未替换模板字段。');
     if (/\b(?:content|href|src)\s*=\s*["'][^"']*</i.test(contents)) fail(filename + ' 将 HTML 标签错误嵌入属性值。');
     if (/\son[a-z]+\s*=/i.test(contents) || /\sstyle\s*=/i.test(contents) || /<style\b/i.test(contents)) fail(filename + ' 存在内联事件或样式，与默认 CSP 不兼容。');

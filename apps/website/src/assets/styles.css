@@ -77,17 +77,10 @@
 @media(max-width:760px){.brand{font-size:23px;gap:9px}.brand>span{gap:4px}.cta-pattern{right:-38px;top:50%;opacity:.1}.cta-pattern>img{width:230px;height:230px}}
 @media(max-width:420px){.brand{font-size:21px;gap:8px}.brand-lite{font-size:1em}.brand>img{width:31px;height:31px}}
 
-/* Website information uses its own selectors to preserve the original design. */
-.website-information{padding:24px 0;border-top:1px solid #e8e4ef;color:#716779;font-size:13px;line-height:1.9;overflow-wrap:anywhere}
-.website-information-links{display:flex;flex-wrap:wrap;gap:8px 24px;margin-bottom:12px}
-.website-information a{text-underline-offset:4px}
-.website-information a:hover{text-decoration:underline;color:#6254df}
-.website-operator{display:flex;flex-wrap:wrap;gap:4px 24px;margin:0}
-.website-filings{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-top:10px}
+.website-filings{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 20px;margin:0;padding:0 0 24px;color:#716779;font-size:12px;line-height:1.9;overflow-wrap:anywhere}
 .website-filings:empty{display:none}
 .website-filings img{width:20px;height:20px;vertical-align:middle;margin-right:5px}
 .copy-fallback{position:fixed;opacity:0;left:-9999px;top:0;pointer-events:none}
-@media(max-width:760px){.website-information{padding:21px 0;font-size:13px}.website-operator{display:block}.website-operator>span{display:block;margin-top:5px}.website-information-links{gap:8px 18px}}
 
 /* Cloud invocation controls retain the original playground layout. */
 .execution-mode-label{display:flex;align-items:center;gap:8px;color:#716779;font-size:12px;white-space:nowrap}
@@ -102,3 +95,5 @@
 #hero-name:disabled,#example-input:disabled{opacity:.75;cursor:wait}
 #run-example:disabled{opacity:.65;cursor:wait}
 @media(max-width:760px){.playground-toolbar{flex-wrap:wrap;gap:0 12px;padding-bottom:10px}.execution-mode-label{margin-left:auto;font-size:12px}.playground-console{padding:16px}.output-panel .panel-label{flex-wrap:wrap;padding-block:8px;gap:6px}.output-status{font-size:11px}}
+.website-filings a{display:inline-flex;align-items:center;color:inherit;text-underline-offset:4px}
+.website-filings a:hover{color:#6254df;text-decoration:underline}

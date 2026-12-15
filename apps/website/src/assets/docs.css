@@ -10,24 +10,18 @@
 .doc-brand-icon{display:block;background:none;border-radius:0;object-fit:contain}
 .doc-brand-lite{font-size:1em;font-weight:400;letter-spacing:-.6px;background:none;color:var(--doc-ink);border-radius:0;padding:0;vertical-align:baseline;margin-left:0}
 
-/* Website information uses its own selectors to preserve the original design. */
-.website-information{padding:24px 0;border-top:1px solid #e8e4ef;color:#716779;font-size:13px;line-height:1.9;overflow-wrap:anywhere}
-.website-information-links{display:flex;flex-wrap:wrap;gap:8px 24px;margin-bottom:12px}
-.website-information a{text-underline-offset:4px}
-.website-information a:hover{text-decoration:underline;color:#6254df}
-.website-operator{display:flex;flex-wrap:wrap;gap:4px 24px;margin:0}
-.website-filings{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-top:10px}
+.website-filings{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 20px;margin:0;padding:0 0 24px;color:#716779;font-size:12px;line-height:1.9;overflow-wrap:anywhere}
 .website-filings:empty{display:none}
 .website-filings img{width:20px;height:20px;vertical-align:middle;margin-right:5px}
 .copy-fallback{position:fixed;opacity:0;left:-9999px;top:0;pointer-events:none}
-@media(max-width:760px){.website-information{padding:21px 0;font-size:13px}.website-operator{display:block}.website-operator>span{display:block;margin-top:5px}.website-information-links{gap:8px 18px}}
 
 .doc-sidebar-card .doc-sidebar-console{display:block;margin-top:12px;font-weight:600;border:0}
 .doc-article-footer{display:block}
 .doc-footer-summary{display:flex;justify-content:space-between;align-items:center;gap:20px}
-.doc-article-footer .website-information{margin-top:23px;padding-bottom:10px}
-.doc-article-footer .website-information a{white-space:normal;color:#6254df}
 .doc-copyright{margin:8px 0 0;color:#716779}
 .doc-noscript{padding:14px 18px;margin-top:24px;border:1px solid #e4dff2;border-radius:8px;background:#f8f6fc;color:#625a70;font-size:14px}
 .doc-noscript a{text-decoration:underline;color:#6254df}
 @media(max-width:760px){.doc-footer-summary{flex-wrap:wrap;gap:8px}}
+.website-filings a{display:inline-flex;align-items:center;color:inherit;text-underline-offset:4px}
+.website-filings a:hover{color:#6254df;text-decoration:underline}
+.doc-article-footer .website-filings{padding:8px 0 0}
