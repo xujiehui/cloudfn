@@ -182,7 +182,7 @@ func testApp(t *testing.T) (*App, *memoryMail, *fakeDNS, *fakeIssuer) {
 	v := &Vault{Current: "v1", Keys: map[string][]byte{"v1": bytes.Repeat([]byte{7}, 32)}}
 	mail := &memoryMail{messages: map[string][]string{}}
 	dns := &fakeDNS{records: map[string][]string{}}
-	a := &App{cfg: Config{Origin: "https://freessl.test", Contact: "ops@example.com", MaxUsers: 100, MaxCertificates: 1000, Workers: 2, Environment: "staging", Admins: map[string]bool{"admin@example.com": true}}, db: db, vault: v, mailer: mail, now: time.Now, running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1), lookupTXT: dns.lookup}
+	a := &App{cfg: Config{OperatorName: "CloudFn test operator", Origin: "https://freessl.test", Contact: "ops@example.com", MaxUsers: 100, MaxCertificates: 1000, Workers: 2, Environment: "staging", Admins: map[string]bool{"admin@example.com": true}}, db: db, vault: v, mailer: mail, now: time.Now, running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1), lookupTXT: dns.lookup}
 	a.dnsFactory = func(Credential, map[string]string) (challenge.Provider, error) { return dns, nil }
 	issuer := &fakeIssuer{app: a}
 	a.issuer = issuer

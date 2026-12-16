@@ -1116,6 +1116,7 @@ function App() {
           <section className="legal wrap section">
             <div className="eyebrow">CLOUDFN FREESSL</div>
             <h1>{view === "privacy" ? "隐私说明" : "服务条款"}</h1>
+            {config?.operatorName && <p>服务提供者：{config.operatorName}</p>}
             {view === "privacy" ? (
               <>
                 <h2>处理哪些信息</h2>

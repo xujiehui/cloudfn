@@ -128,6 +128,8 @@ def run(browser, width, email):
     page.locator("nav").get_by_role("button", name="使用指南").click()
     expect(page.get_by_role("heading", name="3. 下载并安装")).to_be_visible()
     no_overflow(page)
+    page.locator("footer").get_by_role("button", name="服务条款", exact=True).click()
+    expect(page.get_by_text("服务提供者：CloudFn test operator", exact=True)).to_be_visible()
     page.get_by_role("button", name="退出登录").click()
     expect(page.get_by_role("button", name="登录 / 注册")).to_be_visible()
     assert not errors, errors

@@ -157,7 +157,7 @@ dist/freessl rewrap /data/freessl.sqlite /private/new-keyring
 4. 在三家 DNS 平台准备专用测试域名和限定权限凭据，完成 staging 的根域名、通配符及混合区域签发，检查 TXT 清理和失败恢复。
 5. 增加 `freessl.cloudfn.cn` 到目标服务器的 DNS 解析，合并 `deployment/Caddyfile`。确认可信代理 IP 与实际 Caddy 地址一致，前置代理覆盖客户端转发头。
 6. 在全新 production 数据卷完成至少一次真实签发，检查系统信任链、域名集合和私钥匹配；验证邮件投递与安装文档。
-7. 小规模开放注册，监控管理员面板中的排队／失败任务、待清理 DNS、失败邮件和健康端点。对长期排队、清理记录及邮件失败设置外部告警。邮件服务自身不可用时，不能依赖本站邮件作为唯一告警渠道。
+7. 小规模开放注册，监控管理员面板中的排队／失败任务、待清理 DNS、失败邮件和健康端点。对长期排队、清理记录及邮件失败设置外部告警。当前部署按运维选择使用管理员邮箱接收告警，邮件投递失败记录到 systemd 日志。
 8. 验证原官网、控制台和真实云函数调用仍正常。回滚时仅切换新服务镜像和路由，保留其数据卷、密钥及原站点证书卷。
 
 当前代码包含本地隔离测试；测试 CA／DNS 结果不能替代三家真实 DNS、SMTP、正式 CA 及公网验收。实际执行结果应记录在 `docs/freessl/VERIFICATION.zh-CN.md`。
@@ -181,7 +181,19 @@ rule_files:
   - /etc/prometheus/freessl-alerts.yaml
 ```
 
-将 `deployment/alerts.yaml` 安装到上述规则位置，并将 Alertmanager 接到独立于本站 SMTP 的运维通知渠道。指标覆盖排队时间、运行／失败任务、DNS 待清理、邮件失败和三天内到期的受管理证书，不含用户邮箱、域名或秘密。外部监控与接收人配置仍需部署者准备；代码仓库中的规则本身不会发送告警。
+可将 `deployment/alerts.yaml` 安装到上述规则位置，并按运维选择配置 Alertmanager 接收渠道。指标覆盖排队时间、运行／失败任务、DNS 待清理、邮件失败和三天内到期的受管理证书，不含用户邮箱、域名或秘密。外部监控与接收人配置仍需部署者准备；代码仓库中的规则本身不会发送告警。
+
+### 本机备份与管理员邮箱告警
+
+生产环境必须提供 `FREESSL_OPERATOR_NAME`，服务条款与隐私页面显示该主办者。实际值从服务器私有 `operations.json` 读取后写入生产环境文件。
+
+`deployment/backup.py` 安装为 `/usr/local/sbin/cloudfn-freessl-backup`，以 root 执行 `staging` 或 `production`。脚本读取 `operations.json` 的数据库／密钥备份目录，将私有文件分别保存到两个 0700 目录，短暂停止所选 FreeSSL 服务，使用相同服务 UID 的隔离容器运行一致性备份，再恢复服务。随后通过无网络的临时卷执行实际恢复，校验全部加密记录、各表数量与内容摘要。不会重启现有官网、控制台或 Caddy。配套 `cloudfn-freessl-backup.timer` 每天本地时间 03:30 后五分钟内运行。
+
+备份快照不自动删除；磁盘不足 1 GiB 或不足数据库四倍时拒绝新备份。备份报告记录实际恢复结果。当前用户选择的两个目录在同一系统盘，提供文件与权限分离，不代表异地或不同磁盘的灾难恢复。
+
+`deployment/monitor.py` 安装为 `/usr/local/sbin/cloudfn-freessl-monitor`，由配套 timer 每分钟读取本机健康检查与令牌保护指标。覆盖不可达、长期排队、DNS 未清理、失败任务／邮件、临期、磁盘和备份过期。告警按持续时间触发，每四小时最多重复一次，恢复后发恢复通知。`--mode check` 只检查，`--mode test` 发送通道测试。
+
+按部署者选择，`operations.json` 设置 `alertChannel=email`，`alertDestination` 为生产 `FREESSL_ADMIN_EMAILS` 中的邮箱，`alertCredentialFile=/etc/cloudfn/freessl/smtp-password`。主机监控进程独立于 FreeSSL 应用，使用实际 SMTP 配置发信，投递失败记录 systemd 日志。秘密与告警状态均仅保存在私有文件中。安装并验证四个 systemd 单元后启用两个 timer；生产卷和路由就绪后再执行首次生产备份及通道测试。
 
 ### 浏览器验收
 

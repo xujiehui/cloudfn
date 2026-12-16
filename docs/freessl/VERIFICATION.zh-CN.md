@@ -140,3 +140,10 @@
 - 已将通过验收的配置原子保存为 `/etc/cloudfn/freessl/delegation.json`，权限 0600、UID 65532，供既有可选 Compose overlay 只读挂载；保留原 pending 文件以便部署者维护。尚未启用生产服务或改变 staging 的验证区与凭据。
 - 私有证据为 `/opt/cloudfn/freessl-validation/delegation-dnspod-20261216T043926Z-9e3806ca.json` 和 `production-delegation-readiness.json`。原 Compose／Caddy 摘要仍与部署前相同，官网、控制台、Caddy 和私有 FreeSSL 测试实例均健康。
 - 公网部署仍待 `operations.json` 中的实际主办者、独立数据库备份位置、与数据库分开的 keyring 备份位置，以及实际告警渠道／接收人。阿里云与 Cloudflare 的实测区域及凭据仍未填写；当前测试账号的滚动 24 小时新签配额仍为 3／3，CNAME 外部 CA 签发与续期验收仍待完成。此次凭据验收不表示公网部署已完成。
+
+## 公网部署继续准备（2026-12-16）
+
+- 部署者明确要求直接进行公网部署：告警先发送到管理员邮箱，三家 DNS 平台的真实授权验收不再作为此次上线门槛。平台功能仍保留三家支持，阿里云／Cloudflare 尚未取得真实测试证据，不声称实测通过。
+- 主办者已填写，新增 `FREESSL_OPERATOR_NAME` 并在服务条款／隐私页面显示；生产启动要求提供有效主办者名称。生产环境文件、CNAME 验证区及独立监控令牌已准备，邮箱告警按部署者选择使用现有 SMTP；实际秘密保存在服务器私有目录。
+- 本机数据库与秘密备份目录分别为 `/var/backups/cloudfn-freessl-db`、`/var/backups/cloudfn-freessl-keys`，权限 0700。实际 staging 数据库已完成一致性备份，使用分开保存的 keyring 在无网络临时卷完成恢复与全部密文验证，各表数量及内容摘要均与停止时的数据一致，原服务已恢复健康。成功报告为 `/var/backups/cloudfn-freessl-db/staging-20261216T045950Z-776557.report.json`。两处仍在同一系统盘，此项不计为异地灾难恢复。
+- 新增可复用的主机备份脚本、每日备份 timer、每分钟健康／指标／磁盘／备份监控及管理员邮件告警 timer。告警覆盖持续时间、重复抑制、恢复通知与投递失败后的重试，本地四项行为测试通过。前端生产构建、Go 全套竞态测试及 vet 通过；本次完整 CI、生产实例、真实邮件告警和公网验收待记录。

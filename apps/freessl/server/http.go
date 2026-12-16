@@ -26,7 +26,7 @@ func (a *App) routes() http.Handler {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})
 	m.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"environment": a.cfg.Environment, "contact": a.cfg.Contact, "maxCertificatesPerUser": 10, "maxDomains": 10, "dailyOrders": 3, "cnameDelegationAvailable": a.delegation != nil})
+		writeJSON(w, 200, map[string]any{"environment": a.cfg.Environment, "contact": a.cfg.Contact, "operatorName": a.cfg.OperatorName, "maxCertificatesPerUser": 10, "maxDomains": 10, "dailyOrders": 3, "cnameDelegationAvailable": a.delegation != nil})
 	})
 	m.HandleFunc("POST /api/auth/code", a.sendCode)
 	m.HandleFunc("POST /api/auth/verify", a.verifyCode)

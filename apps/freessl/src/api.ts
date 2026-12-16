@@ -73,6 +73,7 @@ export type Job = {
 export type Config = {
   environment: string;
   cnameDelegationAvailable: boolean;
+  operatorName: string;
   contact: string;
   maxCertificatesPerUser: number;
   maxDomains: number;

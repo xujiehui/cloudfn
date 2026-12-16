@@ -24,7 +24,7 @@ import (
 )
 
 type Config struct {
-	MetricsToken, DelegationFile                                                                                               string
+	MetricsToken, DelegationFile, OperatorName                                                                                 string
 	Origin, Listen, DBPath, StaticDir, KeyFile, Environment, Contact, SMTPHost, SMTPPort, SMTPUser, SMTPPasswordFile, MailFrom string
 	Admins                                                                                                                     map[string]bool
 	TrustedProxies                                                                                                             map[string]bool
@@ -53,7 +53,7 @@ func env(key, def string) string {
 	return def
 }
 func configuration() (Config, error) {
-	c := Config{DelegationFile: os.Getenv("FREESSL_DELEGATION_FILE"), Origin: env("FREESSL_PUBLIC_ORIGIN", "https://freessl.cloudfn.cn"), Listen: env("FREESSL_LISTEN", "127.0.0.1:8090"), DBPath: env("FREESSL_DB_PATH", "data/freessl.sqlite"), StaticDir: env("FREESSL_STATIC_DIR", "dist"), KeyFile: os.Getenv("FREESSL_KEY_FILE"), Environment: env("FREESSL_ACME_ENV", "staging"), Contact: strings.ToLower(os.Getenv("FREESSL_CONTACT_EMAIL")), SMTPHost: os.Getenv("FREESSL_SMTP_HOST"), SMTPPort: env("FREESSL_SMTP_PORT", "587"), SMTPUser: os.Getenv("FREESSL_SMTP_USER"), SMTPPasswordFile: os.Getenv("FREESSL_SMTP_PASSWORD_FILE"), MailFrom: os.Getenv("FREESSL_MAIL_FROM"), Admins: map[string]bool{}, TrustedProxies: map[string]bool{}, MaxUsers: 100, MaxCertificates: 1000, Workers: 2}
+	c := Config{OperatorName: strings.TrimSpace(os.Getenv("FREESSL_OPERATOR_NAME")), DelegationFile: os.Getenv("FREESSL_DELEGATION_FILE"), Origin: env("FREESSL_PUBLIC_ORIGIN", "https://freessl.cloudfn.cn"), Listen: env("FREESSL_LISTEN", "127.0.0.1:8090"), DBPath: env("FREESSL_DB_PATH", "data/freessl.sqlite"), StaticDir: env("FREESSL_STATIC_DIR", "dist"), KeyFile: os.Getenv("FREESSL_KEY_FILE"), Environment: env("FREESSL_ACME_ENV", "staging"), Contact: strings.ToLower(os.Getenv("FREESSL_CONTACT_EMAIL")), SMTPHost: os.Getenv("FREESSL_SMTP_HOST"), SMTPPort: env("FREESSL_SMTP_PORT", "587"), SMTPUser: os.Getenv("FREESSL_SMTP_USER"), SMTPPasswordFile: os.Getenv("FREESSL_SMTP_PASSWORD_FILE"), MailFrom: os.Getenv("FREESSL_MAIL_FROM"), Admins: map[string]bool{}, TrustedProxies: map[string]bool{}, MaxUsers: 100, MaxCertificates: 1000, Workers: 2}
 	u, err := url.Parse(c.Origin)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" && u.Path != "/" {
 		return c, errors.New("invalid public origin")
@@ -78,6 +78,9 @@ func configuration() (Config, error) {
 	}
 	if c.Environment != "staging" && c.Environment != "production" {
 		return c, errors.New("ACME environment must be staging or production")
+	}
+	if len(c.OperatorName) > 120 || strings.ContainsAny(c.OperatorName, "\r\n") || c.Environment == "production" && c.OperatorName == "" {
+		return c, errors.New("a valid operator name is required in production")
 	}
 	if !validEmail(c.Contact) || !validEmail(c.MailFrom) || c.SMTPHost == "" || c.KeyFile == "" {
 		return c, errors.New("contact email, mail sender, SMTP host and master key file are required")
