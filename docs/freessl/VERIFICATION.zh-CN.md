@@ -126,4 +126,9 @@
 - 数据库加法迁移至 schema 3，保存公开委托映射和独立检查任务。平台 TXT 使用现有加密写前日志和准确值清理，支持源 CNAME 被移除、进程中断和密钥更换后的恢复；平台凭据不出现在用户接口。生产模板为 `/etc/cloudfn/freessl/delegation.json.pending`，秘密字段待运维填写，尚未启用生产配置。私有 staging 的平台验证区凭据仅使用已有授权的 DNSPod 测试密钥。
 - 本地完整 Go 竞态测试及 vet 通过，前端生产构建通过。测试覆盖跨用户隔离、重复请求、委托复用、缺失／错误 CNAME 阻止访问 CA、ARI 触发自动续期且不消耗新签配额、续期失败保留版本、撤销与 CA 完成并发、准确清理、数据库重开／旧数据迁移和等待超时。RSA-2048／ECDSA P-256 的真实 lego JWS、CSR、根域名／通配符签发及续期通过本地 TLS 测试 CA。
 - Playwright 的 1440px／390px API 自动、手动 TXT、CNAME 三种流程全部通过。CNAME 覆盖无用户密钥、首页入口、复制、缺失记录等待、刷新持久化、不改 CNAME 再次签发、ZIP 下载、委托测试及撤销；无脚本错误或横向溢出，已目视检查手机截图。产物为 `outputs/freessl-browser/cname-*.png`。
-- 以上为本地验证。本次 CI、私有实例升级和真实 DNS 验证结果待记录；不表示公网或正式 CA 已启用。
+- 实现提交 `2db238fc0e8f663e2e7d54cd8272bdd09a44fd3e` 的 [CI 49717006770](https://github.com/xujiehui/cloudfn/actions/runs/49717006770) 全部通过，包括三种模式的桌面／手机流程及镜像发布。归档为 7,167,255 字节，SHA-256 为 `d00fda088c62d265584f973fe06db44fa971cd90f77793165b4faae794193aad`。官方清单和资产摘要直接从 GitHub 获取，归档经 ghfast.top 下载后校验加载；可选 Compose overlay 使用非秘密示例环境通过合并检查。
+- 私有实例已升级到该 CI 镜像，镜像 ID 为 `sha256:faafda393bcb7054729f7527234a98a2507d54ee506d4819b234c5f2b7c8c856`，只读挂载 staging 平台验证区配置。数据库回滚副本已保存，旧容器保留停止状态；既有两个证书版本的密文、手动订单、验证方式与真实登录会话均保持。
+- **真实 DNS 验证通过**：通过真实登录会话生成 `freessl-cname-acceptance.cloudfn.cn` 的专属目标，运维工具模拟 DNS 控制台添加 CNAME；两个递归解析器确认后，异步任务 `ea588c1c59847bf8ace454f4b5bb53f5` 成功检查 CNAME、在 `acme-staging.cloudfn.cn` 的平台目标写入新 TXT、核验传播并准确清理。用户接口没有提交 DNS 凭据。运维工具随后只删除本次 CNAME，供应商和两个权威 NS 均确认测试 CNAME 与平台 TXT 已不存在。
+- 该账号本日 3 次新签名额已用完，因此本轮真实环境仅执行独立委托检查，没有修改配额或发起新 CA 订单。签发额度事件、原证书及版本数量均保持；CNAME 模式的真实外部 CA 签发／续期仍待有额度时验收，本地 TLS 测试 CA 的完整协议签发／续期已经通过。
+- 实例复核通过：schema 3、数据库完整性／外键、原版本与手动订单保持、12 行秘密密文格式、stdout／stderr 无真实 DNS／SMTP／主密钥、无活动任务或待清理 TXT。证据保存在 `/opt/cloudfn/freessl-validation/real-cname-staging-acceptance.json`、`real-cname-dns-journal.json`、`staging-cname-upgrade-acceptance.json` 和 `/opt/cloudfn/freessl-releases/2db238fc0e8f/`。本轮未下载真实私钥。
+- 官网 HTTPS 返回 200，控制台返回 303 跳转登录，原 Compose／Caddy 摘要保持一致。实例仍只监听 `127.0.0.1:8191`，公网与正式 CA 尚未启用；生产平台验证区的秘密仍需填入私有模板，独立备份、告警和其他原上线验收事项仍待完成。
