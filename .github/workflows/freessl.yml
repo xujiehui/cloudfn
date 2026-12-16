@@ -67,7 +67,11 @@ jobs:
           go test -c -o /tmp/freessl-browser.test ./server 2>&1 | tee /tmp/freessl-fixture-build.log
           FREESSL_BROWSER_FIXTURE=1 /tmp/freessl-browser.test -test.timeout 10m -test.run '^TestBrowserFixture$' -test.v > /tmp/freessl-fixture.log 2>&1 &
           fixture_pid=$!
-          trap 'kill -TERM "$fixture_pid" 2>/dev/null || true' EXIT
+          cleanup_fixture() {
+            kill -TERM "$fixture_pid" 2>/dev/null || true
+            wait "$fixture_pid" || true
+          }
+          trap cleanup_fixture EXIT
           for attempt in {1..60}; do
             if curl --fail --silent http://127.0.0.1:18090/healthz > /dev/null; then break; fi
             sleep 1
@@ -80,7 +84,11 @@ jobs:
           set -euo pipefail
           FREESSL_BROWSER_FIXTURE=1 FREESSL_BROWSER_PREVIEW=1 /tmp/freessl-browser.test -test.timeout 10m -test.run '^TestBrowserFixture$' -test.v > /tmp/freessl-preview-fixture.log 2>&1 &
           fixture_pid=$!
-          trap 'kill -TERM "$fixture_pid" 2>/dev/null || true' EXIT
+          cleanup_fixture() {
+            kill -TERM "$fixture_pid" 2>/dev/null || true
+            wait "$fixture_pid" || true
+          }
+          trap cleanup_fixture EXIT
           for attempt in {1..60}; do
             if curl --fail --silent http://127.0.0.1:18090/healthz > /dev/null; then break; fi
             sleep 1
