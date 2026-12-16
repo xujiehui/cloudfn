@@ -48,7 +48,7 @@
 7. 新建 production 数据卷，切换正式 CA 后完成至少一张真实证书签发。以 OpenSSL 或系统 X.509 工具验证信任链、SAN、有效期、私钥公钥匹配，再测试真实文件安装与续期提醒。
 8. 先开放小规模试用，记录签发耗时、队列、内存、邮件投递、磁盘增长与失败原因；完成带账户的原官网／控制台／云函数回归，再扩大至容量目标。
 
-已取得并验收 CI 镜像；目前未取得实际 SMTP／测试 DNS 凭据及独立备份位置，未执行真实签发、发信、DNS 修改、Caddy 重载或公开服务部署。服务条款和隐私说明已有页面，主办者和服务联系信息需要部署者按真实资料核定。
+截至 2026-12-15 已取得并验收 CI 镜像；当时未取得实际 SMTP／测试 DNS 凭据及独立备份位置，未执行真实签发、发信、DNS 修改、Caddy 重载或公开服务部署。后续 DNS 进展见下方 2026-12-16 记录。服务条款和隐私说明已有页面，主办者和服务联系信息需要部署者按真实资料核定。
 
 ## 公网部署准备进度（2026-12-15）
 
@@ -67,8 +67,16 @@
 | --- | --- |
 | 邮件 | SMTP 主机、端口、用户名、实际发件地址与域名验证；密码文件 `/etc/cloudfn/freessl/smtp-password`（0600、UID 65532 可读） |
 | 维护身份 | `FREESSL_CONTACT_EMAIL`、`FREESSL_ADMIN_EMAILS`，以及服务条款所需的真实主办者／联系资料 |
-| 站点 DNS | 能为 `cloudfn.cn` 添加 `freessl` A 记录的授权，目标 `124.221.10.208`；当前主机无对应 DNS API 凭据或可用实例角色 |
-| 三平台验收 | DNSPod、阿里云 DNS、Cloudflare 的专用测试区域与限定权限凭据文件路径 |
+| 站点 DNS | 已由部署者添加，2026-12-16 核验 `freessl.cloudfn.cn` A 记录为 `124.221.10.208`；无需另提供站点 DNS 写入凭据 |
+| 三平台验收 | DNSPod 测试文件已提供，云端域名权限待修复；阿里云 DNS、Cloudflare 仍需各自的测试区域与限定权限凭据 |
 | 备份／告警 | 独立数据库备份目的地、与数据库分开存放 keyring 的位置，以及运维通知接收渠道 |
 
 补齐后使用独立 staging 卷验收真实 SMTP 和三平台 DNS／ACME，再启用全新 production 卷、DNS 和 Caddy 路由，完成真实生产证书及原站点回归。`runtime.env.pending` 不能直接作为可用生产配置。
+
+## DNS 与授权实测（2026-12-16）
+
+- 站点 DNS 已由部署者添加，`freessl.cloudfn.cn` 解析到 `124.221.10.208`。添加解析不代表 Caddy 路由或公开服务已启用。
+- `/etc/cloudfn/freessl/dns-credentials/test-dnspod.json` 已填写；JSON 结构、DNSPod 字段及 root／0600 权限检查通过，区域为 `cloudfn.cn`。测试不输出密钥值。
+- 使用实际腾讯云 DNSPod API 验证：`DescribeDomainList` 鉴权成功，但返回域名数量为 0；直接对 `cloudfn.cn` 调用 `DescribeRecordList` 返回 `AuthFailure.UnauthorizedOperation`。当前凭据尚不能用于本站真实 DNS 签发验收。
+- 检查在只读查询阶段停止，未调用 `CreateRecord` 或 `DeleteRecord`，未创建 TXT 或 ACME 订单。待核对该子用户的 CAM 策略、域名资源范围及域名所属账号后重测，不能将此次鉴权成功计为 DNS 授权验收通过。
+- 私有实测摘要保存在 `/opt/cloudfn/freessl-validation/latest-dnspod-authorization.json`；临时 TXT 测试脚本含写前记录与准确名称／内容清理，仅在前置查询通过后执行写入。
