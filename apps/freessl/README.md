@@ -187,7 +187,9 @@ rule_files:
 
 生产环境必须提供 `FREESSL_OPERATOR_NAME`，服务条款与隐私页面显示该主办者。实际值从服务器私有 `operations.json` 读取后写入生产环境文件。
 
-`deployment/backup.py` 安装为 `/usr/local/sbin/cloudfn-freessl-backup`，以 root 执行 `staging` 或 `production`。脚本读取 `operations.json` 的数据库／密钥备份目录，将私有文件分别保存到两个 0700 目录，短暂停止所选 FreeSSL 服务，使用相同服务 UID 的隔离容器运行一致性备份，再恢复服务。随后通过无网络的临时卷执行实际恢复，校验全部加密记录、各表数量与内容摘要。不会重启现有官网、控制台或 Caddy。配套 `cloudfn-freessl-backup.timer` 每天本地时间 03:30 后五分钟内运行。
+`deployment/backup.py` 安装为 `/usr/local/sbin/cloudfn-freessl-backup`，以 root 执行 `staging` 或 `production`。脚本读取 `operations.json` 的数据库／密钥备份目录，将私有文件分别保存到两个 0700 目录，短暂停止所选 FreeSSL 服务，使用相同服务 UID 的隔离容器运行一致性备份，再恢复服务。随后通过无网络的临时卷执行实际恢复，校验全部加密记录、各表数量与内容摘要；恢复数据的服务 UID，并且仅使用备份中的秘密文件启动隔离服务、确认健康。不会重启现有官网、控制台或 Caddy。配套 `cloudfn-freessl-backup.timer` 每天本地时间 03:30 后五分钟内运行。
+
+手工恢复到新卷后，也须将恢复数据目录及 SQLite／锁文件的属主设为服务 UID 65532，再启动应用；备份原件保持 root 所有。
 
 备份快照不自动删除；磁盘不足 1 GiB 或不足数据库四倍时拒绝新备份。备份报告记录实际恢复结果。当前用户选择的两个目录在同一系统盘，提供文件与权限分离，不代表异地或不同磁盘的灾难恢复。
 

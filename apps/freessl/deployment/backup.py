@@ -162,6 +162,9 @@ def run(environment):
             report["downtimeSeconds"] = round(time.monotonic() - downtime, 2)
         write_json(report_path, report)
     verify_volume = "cloudfn-freessl-restore-check-" + secrets.token_hex(5)
+    verify_container = "cloudfn-freessl-restore-runtime-" + secrets.token_hex(5)
+    verify_secrets = key_root / (tag + ".restore-check")
+    runtime_started = False
     docker("volume", "create", verify_volume)
     try:
         result = docker(*common, "--user", "0:0", "--mount", "type=volume,src=" + verify_volume + ",dst=/restore",
@@ -174,11 +177,53 @@ def run(environment):
         if fingerprint(Path(restored_mount) / "freessl.sqlite") != (counts, hashes):
             raise RuntimeError("Restored data does not match the source")
         report["restoreVerified"], report["encryptedRecordsVerified"] = True, True
+        # Restore runs as root into a new volume. Reapply the runtime UID to
+        # recovered files before starting the unprivileged service. Keep the
+        # original backup files root-owned and unchanged.
+        restored = Path(restored_mount)
+        os.chown(restored, 65532, 65532)
+        os.chmod(restored, 0o700)
+        for path in restored.iterdir():
+            if not path.is_file() or path.is_symlink():
+                raise RuntimeError("Unexpected file in the restored volume")
+            os.chown(path, 65532, 65532)
+            os.chmod(path, 0o600)
+        verify_secrets.mkdir(mode=0o700)
+        mounts = []
+        for mount in current["Mounts"]:
+            if mount["Destination"].startswith("/run/secrets/"):
+                filename = Path(mount["Destination"]).name
+                copy = verify_secrets / filename
+                private_copy(key_backup / filename, copy)
+                os.chown(copy, 65532, 65532)
+                mounts += ["--mount", "type=bind,src=" + str(copy) + ",dst=" + mount["Destination"] + ",readonly"]
+        docker(*common, "--detach", "--name", verify_container, "--user", "65532:65532",
+               "--env-file", str(key_backup / "runtime.env"),
+               "--mount", "type=volume,src=" + verify_volume + ",dst=/data", *mounts, image)
+        runtime_started = True
+        deadline = time.monotonic() + 45
+        while True:
+            result = docker("exec", verify_container, "/app/freessl", "health", check=False)
+            if result.returncode == 0:
+                break
+            live = docker("inspect", verify_container, check=False)
+            if live.returncode or not json.loads(live.stdout)[0]["State"]["Running"]:
+                raise RuntimeError("Restored runtime exited before becoming healthy")
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Restored runtime health check timed out")
+            time.sleep(.5)
+        report.update(restoredServiceHealthy=True, restoreRuntimeUID=65532,
+                      restoreNetworkDisabled=True, onlyBackedUpSecretsUsed=True)
         report["passed"] = True
         report["finishedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         write_json(report_path, report)
     finally:
+        if runtime_started:
+            docker("stop", "--time", "30", verify_container, check=False)
+            docker("rm", "--force", verify_container, check=False)
         docker("volume", "rm", verify_volume)
+        if verify_secrets.exists():
+            shutil.rmtree(verify_secrets)
     print(json.dumps({"passed": True, "report": str(report_path), "databaseBackup": str(db_backup),
                       "secretBackup": str(key_backup), "serviceRecovered": True, "restoreVerified": True}), flush=True)
 
