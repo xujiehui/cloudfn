@@ -92,5 +92,13 @@
 - 首次任务 `2733cc3b27f7300ec4b91a85940302bf` 的域名包含根域名、通配符及已被通配符覆盖的一级子域名。DNS 写入证明通过，但 CA 拒绝订单；失败通知已由部署者确认收到。使用同一 staging 账户仅重现下单参数后，CA 返回 HTTP 400／`urn:ietf:params:acme:error:malformed`，确认原因是通配符冗余覆盖；该诊断没有写入 DNS 或完成验证。所有记录已清理。
 - 移除冗余子域名后，任务 `f518098b484d438d60afc708732aaac7` 成功签发 `cloudfn.cn`／`*.cloudfn.cn` RSA-2048 staging 证书，版本为 `5abf126d22852fe0c3c4d7689ef4d27d`。三条 DNS 日志均已清理，签发成功通知已提交 SMTP。尚不能计为生产 CA 证书或系统信任链验证通过。
 - 补充申请前域名集合校验：拒绝通配符及其已覆盖的具体子域名组合；允许根域名＋通配符、深层子域名、不同区域和嵌套通配符。无效请求不创建任务或扣除配额；旧任务在联系 DNS／CA 前也执行同一校验。CA 参数拒绝显示明确且脱敏的提示。
-- 服务器私有证据保存在 `/opt/cloudfn/freessl-validation/`：SMTP 预检、staging 实例、下单诊断与客户端状态；不将凭据、验证码、cookie、私钥或主密钥加入 Git。下载要求 10 分钟内的邮箱复验，当前正在等待该复验。
+- 服务器私有证据保存在 `/opt/cloudfn/freessl-validation/`：SMTP 预检、staging 实例、下单诊断与客户端状态；不将凭据、验证码、cookie、私钥或主密钥加入 Git。下载要求 10 分钟内的邮箱复验；实际旧会话请求返回 `403 recent_login_required`。新发出的复验码未使用即过期，下载文件／私钥匹配验收仍未完成。
 - 独立备份位置、实际主办者和告警接收渠道仍未填写，阿里云／Cloudflare 测试配置仍未填写。生产容器、数据卷和公开 Caddy 路由尚未启用。
+
+## 签发参数修复与测试实例更新（2026-12-16）
+
+- 修复提交 `c925668a513741ba78cd720d533d09696043e05a` 已推送。[CI 49708126564](https://github.com/xujiehui/cloudfn/actions/runs/49708126564) 全部成功，包含 Go 竞态测试／vet、前端构建、桌面／手机浏览器验收及镜像发布。本地 Go 全套测试、vet 和前端构建也通过；部署 worktree 未安装前端依赖，本地前端构建在已同步的原工作区完成。
+- CI 镜像 `cloudfn-freessl:c925668a513741ba78cd720d533d09696043e05a` 已加载并更新私有 staging 实例。归档为 7,119,868 字节，SHA-256 为 `f2b8201352875cb1bcf9a0237876e914de691cdceae30728bfb58ad95c110f8b`，与 GitHub 官方摘要／清单一致。归档经 ghfast.top 下载，清单直接从 GitHub 获取。新候选目录为 `/opt/cloudfn/freessl-releases/c925668a5137/`。
+- 更新前确认无活动任务及待清理 TXT，创建本机数据库回滚副本并保留旧的停止状态容器。此副本只用于本次回滚，不能替代待准备的独立备份。更新保留同一 staging 卷、keyring、证书版本和真实登录会话。
+- 对更新后的实际 API 复核：重复覆盖域名返回 `400 redundant_domain`，证书／任务／配额事件／DNS 日志／版本数量均不变；有效原申请重复提交复用原任务和证书；已有签发版本保持；旧验证会话不能下载私钥。数据库完整性、加密字段前缀和真实 DNS／SMTP 秘密不出现在日志的检查通过。
+- 更新证据位于 `/opt/cloudfn/freessl-validation/staging-upgrade.json` 和 `staging-upgrade-acceptance.json`。现有官网、控制台和 Caddy 均健康；线上 Compose／Caddy 与部署前备份一致，公开路由仍未启用。
