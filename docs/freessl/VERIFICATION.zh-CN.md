@@ -6,7 +6,8 @@
 
 | 项目 | 最终结果 |
 | --- | --- |
-| 生产镜像 | `cloudfn-freessl:ad068f3bb000034b0c2491c3c9611a712cb9f7c8`；[CI 49730741666](https://github.com/xujiehui/cloudfn/actions/runs/49730741666) 全部通过 |
+| 生产镜像 | `cloudfn-freessl:4a190f65c9f79b9a8ce928eb021021056169f832`；[CI 49760855032](https://github.com/xujiehui/cloudfn/actions/runs/49760855032) 全部通过 |
+| 新版 UI | 三步申请、搜索筛选、独立证书详情和手机适配已上线；真实公网及既有登录会话验收通过，详见 [UI 发布记录](UI-REDESIGN.zh-CN.md) |
 | 真实签发 | Let's Encrypt 正式环境签发根域名及通配符 ECDSA P-256 证书；一个版本、一次 CA 下单额度事件，用户 DNS 凭据为零 |
 | 下载与安装 | 真实邮箱近期验证、ZIP 下载及审计、系统信任链、SAN、私钥匹配、本机安装后 TLS 1.3 请求全部通过；临时私钥文件已删除 |
 | CNAME 与续期 | 生产 CNAME 保留、自动续期已开启、实际 ARI 调度已应用；自动续期完整协议已通过本地 CA 测试，尚未经过真实生产续期窗口 |
