@@ -132,3 +132,11 @@
 - 该账号本日 3 次新签名额已用完，因此本轮真实环境仅执行独立委托检查，没有修改配额或发起新 CA 订单。签发额度事件、原证书及版本数量均保持；CNAME 模式的真实外部 CA 签发／续期仍待有额度时验收，本地 TLS 测试 CA 的完整协议签发／续期已经通过。
 - 实例复核通过：schema 3、数据库完整性／外键、原版本与手动订单保持、12 行秘密密文格式、stdout／stderr 无真实 DNS／SMTP／主密钥、无活动任务或待清理 TXT。证据保存在 `/opt/cloudfn/freessl-validation/real-cname-staging-acceptance.json`、`real-cname-dns-journal.json`、`staging-cname-upgrade-acceptance.json` 和 `/opt/cloudfn/freessl-releases/2db238fc0e8f/`。本轮未下载真实私钥。
 - 官网 HTTPS 返回 200，控制台返回 303 跳转登录，原 Compose／Caddy 摘要保持一致。实例仍只监听 `127.0.0.1:8191`，公网与正式 CA 尚未启用；生产平台验证区的秘密仍需填入私有模板，独立备份、告警和其他原上线验收事项仍待完成。
+
+## 生产 CNAME 验证区凭据验收（2026-12-16）
+
+- 部署者已填写 `/etc/cloudfn/freessl/delegation.json.pending`。严格字段、秘密字段完整性和 0600 权限检查通过；提供商为 DNSPod，实际管理区域为 `cloudfn.cn`，专用验证子域为 `acme.freessl.cloudfn.cn`。实际密钥未进入聊天、源码或镜像。
+- 使用该文件中的实际凭据，在专用验证子域下随机生成与应用目标格式一致的 `_acme-challenge.<随机值>` TXT，`DescribeDomainList`、`DescribeRecordList`、`CreateRecord` 和 `DeleteRecord` 全部成功。两个权威 NS 与本机递归解析器确认传播成功，随后只删除本次准确名称／内容的 TXT；供应商与两个权威 NS 均确认清理完成。此检查未创建 ACME 订单或发送邮件。
+- 已将通过验收的配置原子保存为 `/etc/cloudfn/freessl/delegation.json`，权限 0600、UID 65532，供既有可选 Compose overlay 只读挂载；保留原 pending 文件以便部署者维护。尚未启用生产服务或改变 staging 的验证区与凭据。
+- 私有证据为 `/opt/cloudfn/freessl-validation/delegation-dnspod-20261216T043926Z-9e3806ca.json` 和 `production-delegation-readiness.json`。原 Compose／Caddy 摘要仍与部署前相同，官网、控制台、Caddy 和私有 FreeSSL 测试实例均健康。
+- 公网部署仍待 `operations.json` 中的实际主办者、独立数据库备份位置、与数据库分开的 keyring 备份位置，以及实际告警渠道／接收人。阿里云与 Cloudflare 的实测区域及凭据仍未填写；当前测试账号的滚动 24 小时新签配额仍为 3／3，CNAME 外部 CA 签发与续期验收仍待完成。此次凭据验收不表示公网部署已完成。
