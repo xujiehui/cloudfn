@@ -111,4 +111,9 @@
 - 旧数据库自动将已有证书归为 `dns_api`；迁移幂等、等待任务的唯一约束、跨用户拒绝、缺失 TXT 不联系 CA、不写 DNS、私钥不回显、轮换／恢复后的订单解密以及过期处理均已本地验证。
 - 本地 TLS ACME 测试服务验证 RSA-2048 与 ECDSA P-256 的手动流程：真实 lego JWS／CSR／签发链、根域名与通配符、多 TXT 并存、缓存 CA 授权时的新证明、关闭／重开数据库并替换 issuer 后续签、同一订单重试、下载与保存后中断恢复均通过。此项使用测试 DNS 与本地 CA。
 - 前端生产构建、Go 全套测试及 vet 通过。浏览器 1440px／390px 的自动模式回归与无凭据手动模式均通过；手动覆盖首页入口、复制、刷新保持记录、缺失 TXT 后重试、签发与 ZIP 下载，未见横向溢出或脚本错误。新增截图为 `outputs/freessl-browser/manual-*.png`。
-- 以上为本地验收，尚待本次 CI 镜像、私有 staging 更新及外部 CA 实测；不表示公网服务已经上线。
+- 实现提交 `d88032876d469df194138dad7e9b82801b267f08` 的 [CI 49712697481](https://github.com/xujiehui/cloudfn/actions/runs/49712697481) 全部成功，包含 Go 竞态测试／vet、前端构建、桌面／手机自动及手动流程、Docker 构建与发布。官方发布归档为 7,141,014 字节，SHA-256 为 `7e58d3d1681c3daa6d17b3e4c4b562aa78ba0e74607ed86960b54dbfc88dd3aa`；校验清单从 GitHub 直接取得，归档经 ghfast.top 下载并验证后加载。
+- 私有 staging 已更新到该 CI 镜像，镜像 ID 为 `sha256:c44e39610e776b2d54e79f115424b077e470ab8fe1ef1b1b478ea3d288ba17ee`。升级前备份数据库并保留停止的旧容器；使用原数据卷、keyring 与登录会话，既有版本密文逐项保持一致，旧证书正确迁移为 `dns_api`。候选与镜像证据位于 `/opt/cloudfn/freessl-releases/d88032876d46/`。
+- **真实手动流程已通过**：使用 `freessl-manual-acceptance.cloudfn.cn` 申请 ECDSA P-256 证书，不向应用提供 DNS 凭据或绑定。先确认缺失 TXT 后回到等待，再由运维测试工具模拟 DNS 控制台录入页面展示的两条 TXT；本机递归解析生效后确认并继续同一任务。Let's Encrypt staging 成功签发，任务为 `5d62dfa3659472c90f19f724f3656165`，版本为 `0802beb63702684595abfa518418eb52`，仅创建一个证书版本。
+- 测试工具使用已有 DNSPod 测试权限代替人工录入，具有私有写前日志，只删除本次准确名称／内容的 TXT；供应商 API 已确认这两条记录不存在。应用的手动证书无 DNS 授权绑定，任务未产生 `dns_journal` 行，也没有由应用操作 DNS。签发后 API 仍保留公开 TXT 清单供用户清理。
+- 实例复核通过：数据库完整性／外键、迁移版本、11 行秘密密文格式、容器日志无实际 DNS／SMTP／主密钥、无活动签发及待清理记录。开启手动证书自动续期被拒绝；旧登录会话下载私钥仍返回 `403 recent_login_required`。成功通知包含手动续期与安装说明，已提交 SMTP（`sent`），尚未由收件人确认投递。未下载此次真实私钥，未声称完成实际下载／私钥匹配或系统信任链验收。
+- 私有报告保存在 `/opt/cloudfn/freessl-validation/real-manual-staging-acceptance.json`、`real-manual-dns-journal.json` 和 `staging-manual-upgrade-acceptance.json`。现有官网、控制台与 Caddy 均健康，线上 Compose／Caddy 摘要与部署前一致。实例仍只监听 `127.0.0.1:8191`，使用测试 CA；公网路由和正式 CA 尚未启用。
