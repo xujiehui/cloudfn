@@ -115,7 +115,13 @@ export async function api<T>(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => {
+    throw new APIError(
+      "invalid_response",
+      "服务响应未完整返回，请稍后重试。",
+      response.status,
+    );
+  });
   if (!response.ok)
     throw new APIError(
       data.code || "request_failed",

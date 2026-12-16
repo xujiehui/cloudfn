@@ -586,7 +586,22 @@ func (a *App) listJobs(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, e := a.db.Query("SELECT "+jobColumns+" FROM jobs WHERE user_id=? ORDER BY created_at DESC LIMIT 100", u.ID)
+	query := "SELECT " + jobColumns + " FROM jobs WHERE user_id=?"
+	args := []any{u.ID}
+	if certificateID := r.URL.Query().Get("certificateId"); certificateID != "" {
+		var owned int
+		if err := a.db.QueryRow("SELECT 1 FROM certificates WHERE id=? AND user_id=?", certificateID, u.ID).Scan(&owned); err != nil {
+			if err == sql.ErrNoRows {
+				apiError(w, 404, "not_found", "证书不存在")
+			} else {
+				apiError(w, 503, "busy", "读取失败")
+			}
+			return
+		}
+		query += " AND certificate_id=?"
+		args = append(args, certificateID)
+	}
+	rows, e := a.db.Query(query+" ORDER BY created_at DESC,id DESC LIMIT 100", args...)
 	if e != nil {
 		apiError(w, 503, "busy", "读取失败")
 		return

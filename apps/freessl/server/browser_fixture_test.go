@@ -37,6 +37,9 @@ func TestBrowserFixture(t *testing.T) {
 		t.Fatal("build the frontend before starting the browser fixture")
 	}
 	mux := http.NewServeMux()
+	if os.Getenv("FREESSL_BROWSER_PREVIEW") == "1" {
+		installPreviewRoutes(t, a, mail, dns, mux)
+	}
 	mux.HandleFunc("GET /_fixture/mailbox", func(w http.ResponseWriter, r *http.Request) {
 		code := regexp.MustCompile(`\b[0-9]{8}\b`).FindString(mail.latest(r.URL.Query().Get("email")))
 		writeJSON(w, 200, map[string]string{"code": code})

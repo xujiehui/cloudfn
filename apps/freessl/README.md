@@ -65,7 +65,7 @@ SMTP 强制使用经过 CA 验证的 STARTTLS 或 465 隐式 TLS。没有日志�
 | `POST /api/certificates/{id}/cname-delegations/check` | 配置 CNAME 后继续原等待任务，不重复创建订单或扣新签配额 |
 | `POST /api/certificates/{id}/reissue`、`revoke` | 异步重签、吊销所有版本 |
 | `GET /api/certificates/{id}/versions/{version}/download?file=...` | `bundle.zip`（默认）、`cert.pem`、`chain.pem`、`fullchain.pem`、`privkey.pem` |
-| `GET /api/jobs`、`/api/jobs/{id}` | 本人任务列表和状态 |
+| `GET /api/jobs`、`/api/jobs/{id}` | 本人任务列表和状态；列表可用 `certificateId` 按本人证书筛选 |
 | `GET /api/admin/overview`、`POST /api/admin/users/{id}` | 管理员指标／审计、停用或恢复账户 |
 | `POST /api/admin/jobs/{id}/retry` | 管理员近期验证后重新排队失败任务；保留原任务与审计 |
 | `GET /internal/metrics` | 独立监控令牌保护的 Prometheus 指标，Caddy 公网入口拒绝此路径 |
@@ -197,6 +197,10 @@ rule_files:
 `deployment/monitor.py` 安装为 `/usr/local/sbin/cloudfn-freessl-monitor`，由配套 timer 每分钟读取本机健康检查与令牌保护指标。覆盖不可达、长期排队、DNS 未清理、失败任务／邮件、临期、磁盘和备份过期。告警按持续时间触发，每四小时最多重复一次，恢复后发恢复通知。`--mode check` 只检查，`--mode test` 发送通道测试。
 
 按部署者选择，`operations.json` 设置 `alertChannel=email`，`alertDestination` 为生产 `FREESSL_ADMIN_EMAILS` 中的邮箱，`alertCredentialFile=/etc/cloudfn/freessl/smtp-password`。主机监控进程独立于 FreeSSL 应用，使用实际 SMTP 配置发信，投递失败记录 systemd 日志。秘密与告警状态均仅保存在私有文件中。安装并验证四个 systemd 单元后启用两个 timer；生产卷和路由就绪后再执行首次生产备份及通道测试。
+
+### 新版 UI 与交互预览
+
+新版采用浅色 CloudFn 视觉、三步申请、证书详情独立页面和 Hash 路由；首页直接填写域名，默认推荐 CNAME 委托。支持草稿恢复、搜索筛选，以及邮箱复验后继续原下载。完整实现、验证边界及隔离预览运行方法见 [UI 重构记录](../../docs/freessl/UI-REDESIGN.zh-CN.md)。
 
 ### 浏览器验收
 

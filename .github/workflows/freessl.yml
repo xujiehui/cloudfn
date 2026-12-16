@@ -73,12 +73,25 @@ jobs:
             sleep 1
           done
           python tests/browser.py 2>&1 | tee /tmp/freessl-browser.log
+      - name: Preview states, keyboard and admin acceptance
+        id: preview-acceptance
+        working-directory: apps/freessl
+        run: |
+          set -euo pipefail
+          FREESSL_BROWSER_FIXTURE=1 FREESSL_BROWSER_PREVIEW=1 /tmp/freessl-browser.test -test.timeout 10m -test.run '^TestBrowserFixture$' -test.v > /tmp/freessl-preview-fixture.log 2>&1 &
+          fixture_pid=$!
+          trap 'kill -TERM "$fixture_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:18090/healthz > /dev/null; then break; fi
+            sleep 1
+          done
+          python tests/preview_browser.py 2>&1 | tee /tmp/freessl-preview-browser.log
       - name: Report browser acceptance failure
-        if: failure() && steps.browser-acceptance.outcome == 'failure'
+        if: failure() && (steps.browser-acceptance.outcome == 'failure' || steps.preview-acceptance.outcome == 'failure')
         run: |
           python - <<'PY'
           from pathlib import Path
-          for name in ('fixture-build', 'fixture', 'browser'):
+          for name in ('fixture-build', 'fixture', 'browser', 'preview-fixture', 'preview-browser'):
               path = Path(f'/tmp/freessl-{name}.log')
               if path.exists() and path.stat().st_size:
                   detail = path.read_text(errors='replace')[-7000:]
@@ -91,7 +104,7 @@ jobs:
           name: freessl-browser-${{ github.sha }}
           path: |
             outputs/freessl-browser/*.png
-            outputs/freessl-browser/report.json
+            outputs/freessl-browser/*report.json
           retention-days: 7
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
