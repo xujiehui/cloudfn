@@ -22,6 +22,7 @@ import (
 	"github.com/go-acme/lego/v5/providers/dns/alidns"
 	"github.com/go-acme/lego/v5/providers/dns/tencentcloud"
 	dnspod "github.com/go-acme/tencentclouddnspod/v20210323"
+	"github.com/miekg/dns"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	tencentErrors "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/errors"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
@@ -98,6 +99,69 @@ func (a *App) resolveTXT(ctx context.Context, fqdn string) ([]string, error) {
 		return a.lookupTXT(ctx, fqdn)
 	}
 	return net.DefaultResolver.LookupTXT(ctx, fqdn)
+}
+
+// A short-lived permission probe must not prime recursive caches with a TXT
+// value that is removed before the CA challenge is added. Query the current
+// authorities directly, keeping the normal ACME propagation checks intact.
+func (a *App) resolveProofTXT(ctx context.Context, fqdn string) ([]string, error) {
+	if a.lookupTXT != nil {
+		return a.lookupTXT(ctx, fqdn)
+	}
+	zone, err := dns01.DefaultClient().FindZoneByFqdn(ctx, fqdn)
+	if err != nil {
+		return nil, err
+	}
+	servers, err := net.DefaultResolver.LookupNS(ctx, zone)
+	if err != nil {
+		return nil, err
+	}
+	addresses := make([]string, 0, len(servers))
+	for _, server := range servers {
+		addresses = append(addresses, net.JoinHostPort(server.Host, "53"))
+	}
+	return queryProofAuthorities(ctx, fqdn, addresses)
+}
+
+func queryProofAuthorities(ctx context.Context, fqdn string, servers []string) ([]string, error) {
+	if len(servers) == 0 {
+		return nil, errors.New("no authoritative DNS servers")
+	}
+	var common map[string]bool
+	for _, server := range servers {
+		message := new(dns.Msg)
+		message.SetQuestion(fqdn, dns.TypeTXT)
+		message.RecursionDesired = false
+		client := &dns.Client{Timeout: 5 * time.Second}
+		reply, _, err := client.ExchangeContext(ctx, message, server)
+		if err == nil && reply != nil && reply.Truncated {
+			client.Net = "tcp"
+			reply, _, err = client.ExchangeContext(ctx, message, server)
+		}
+		if err != nil || reply == nil || reply.Rcode != dns.RcodeSuccess || !reply.Authoritative {
+			return nil, errors.New("authoritative DNS propagation is not ready")
+		}
+		values := map[string]bool{}
+		for _, record := range reply.Answer {
+			if txt, ok := record.(*dns.TXT); ok && strings.EqualFold(txt.Hdr.Name, fqdn) {
+				values[strings.Join(txt.Txt, "")] = true
+			}
+		}
+		if common == nil {
+			common = values
+		} else {
+			for value := range common {
+				if !values[value] {
+					delete(common, value)
+				}
+			}
+		}
+	}
+	values := make([]string, 0, len(common))
+	for value := range common {
+		values = append(values, value)
+	}
+	return values, nil
 }
 func (a *App) newRouter(j Job, bindings []Binding, creds map[string]Credential) (*routedDNS, error) {
 	r := &routedDNS{app: a, job: j, bindings: bindings, creds: creds, providers: map[string]challenge.Provider{}}
@@ -221,7 +285,9 @@ func (a *App) proveCredential(ctx context.Context, j Job, c Credential, domain s
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	for {
-		values, err := a.resolveTXT(ctx, info.EffectiveFQDN)
+		queryCtx, queryCancel := context.WithTimeout(ctx, 10*time.Second)
+		values, err := a.resolveProofTXT(queryCtx, info.EffectiveFQDN)
+		queryCancel()
 		if err == nil {
 			for _, v := range values {
 				if v == info.Value {

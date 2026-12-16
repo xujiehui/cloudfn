@@ -164,3 +164,11 @@
 - 备份脚本补充恢复后权限处理：CLI 在新卷中恢复的 SQLite／锁文件和数据目录改回 UID 65532；原备份文件始终保持 root 所有。仅从秘密备份制作临时私有挂载副本，用备份中的环境配置和相同镜像启动恢复实例，禁用网络与公开端口，并验证实际服务健康后清理临时实例与卷。
 - 生产备份已通过真实 systemd service 执行，报告为 `/var/backups/cloudfn-freessl-db/production-20261216T052441Z-3aceaf.report.json`；实际测试数据库复核报告为 `/var/backups/cloudfn-freessl-db/staging-20261216T052609Z-2b93a3.report.json`。两者均通过数据库／密文校验、各表一致性及恢复服务的健康检查，源服务已恢复。报告记录 `restoredServiceHealthy=true`、`restoreRuntimeUID=65532`、`restoreNetworkDisabled=true` 和 `onlyBackedUpSecretsUsed=true`。
 - 首次生产验证码等待进程已明确返回 `408 email_challenge_expired`，代码文件仍为空，未创建生产用户或登录会话。已请求部署者准备好后再重发一次；未因等待超时重复发送验证码。公网和定时任务保持正常，正式用户证书的生产签发、下载与安装验收仍待真实邮箱验证。
+
+## 正式证书与 DNS 缓存问题（2026-12-16）
+
+- 部署者完成了真实生产邮箱登录。Let’s Encrypt 正式环境已为 `freessl-production-acceptance.cloudfn.cn` 与对应通配符签发 ECDSA P-256 证书，任务 `68edf57aecb1a2dc535ed8980f4855c2` 成功，版本 `b1b92289fdc8c1fef4effe6bb655e9c4`，有效至 2027-03-16。用户没有提交 DNS API 凭据，平台授权来自独立运维配置。
+- 本次签发等待超过十分钟：权威 NS 及两个外部递归解析器已返回两条 CA TXT，但主机的 systemd-resolved stub 和 Docker 内部解析器仍缓存着刚清理的权限探针。只读诊断时，两处均为一条旧 TXT、零条 CA 值匹配、剩余 TTL 56 秒。原任务继续运行，缓存到期后签发完成；没有重启签发进程或重复下单。
+- 私钥下载依照十分钟近期验证规则返回 `403 recent_login_required`，随后部署者再次完成真实邮箱验证。复用原证书和版本成功下载 ZIP，OpenSSL 系统信任链／服务器用途／域名检查、私钥与证书公钥匹配、根域名及通配符匹配全部通过。完整证书链和私钥实际加载到临时本机 TLS 服务，系统信任验证与 TLS 1.3 请求通过；下载审计已记录，临时下载的私钥已删除。
+- 生产数据库仅有一个正式版本和一次生产 CA 额度事件，用户 DNS 凭据数为零，所有本次 TXT 均已清理。一次性 CNAME 持续保留用于自动续期，自动续期开关已开启，CA ARI 已将续期计划从生命周期回退值更新。生产会话为 Secure／HttpOnly／SameSite Strict。私有证据为 `production-certificate-acceptance.json` 与 `production-certificate-database-acceptance.json`。
+- 已实现权限探针直接查询全部当前权威 NS 的修复，避免污染递归 TXT 缓存；CA 原有传播检查保持。新增测试覆盖全部权威一致、部分未传播、非权威应答拒绝、递归标志关闭与 TCP 截断重试；本地 Go 全套竞态测试和 vet 通过。本次缓存修复尚待 CI、生产更新及真实缓存场景复核。
