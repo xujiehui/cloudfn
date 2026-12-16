@@ -35,6 +35,7 @@ import {
   Credential,
   date,
   Job,
+  ManualDNS,
   Overview,
   providers,
   User,
@@ -53,6 +54,7 @@ type View =
 const stateLabels: Record<string, string> = {
   issued: "已签发",
   pending: "等待签发",
+  waiting_dns: "等待添加 TXT",
   failed: "需要处理",
   revoked: "已吊销",
   queued: "等待处理",
@@ -112,6 +114,7 @@ function Modal({
 }
 function App() {
   const [view, setView] = useState<View>("home");
+  const [manualEntry, setManualEntry] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
   const [credentials, setCredentials] = useState<Credential[]>([]);
@@ -407,6 +410,18 @@ function App() {
                     申请免费证书 <ArrowRight size={17} />
                   </button>
                 </form>
+                <p className="fine-print">
+                  无需提供 API 密钥，也可以{" "}
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      setManualEntry(true);
+                      navigate("apply");
+                    }}
+                  >
+                    手动 DNS 验证 <ArrowRight size={14} />
+                  </button>
+                </p>
                 <div className="hero-checks">
                   <span>
                     <Check size={15} /> 支持通配符
@@ -865,38 +880,39 @@ function App() {
                     <div>
                       <div className="eyebrow">A NEW CERTIFICATE</div>
                       <h1>申请免费证书</h1>
-                      <p>告诉我们你的域名，其余的验证交给后台。</p>
+                      <p>选择自动 DNS 授权，或自行添加 TXT 完成验证。</p>
                     </div>
                   </div>
-                  {activeCredentials.length ? (
-                    <CertificateForm
-                      initialDomain={domain}
-                      credentials={activeCredentials}
-                      busy={busy}
-                      submit={(input, requestKey) =>
-                        act(async () => {
-                          await api(
-                            "/api/certificates",
-                            "POST",
-                            input,
-                            requestKey,
+                  <CertificateForm
+                    initialDomain={domain}
+                    initialMethod={manualEntry ? "manual_dns" : undefined}
+                    credentials={activeCredentials}
+                    busy={busy}
+                    submit={(input, requestKey) =>
+                      act(async () => {
+                        const result = await api<{ id: string; jobId: string }>(
+                          "/api/certificates",
+                          "POST",
+                          input,
+                          requestKey,
+                        );
+                        setDomain("");
+                        await refresh();
+                        navigate("certificates");
+                        if (input.validationMethod === "manual_dns") {
+                          setSelected(
+                            await api<Certificate>(
+                              `/api/certificates/${result.id}`,
+                            ),
                           );
-                          setDomain("");
-                          await refresh();
-                          navigate("certificates");
+                          setNotice(
+                            "申请已提交，正在生成需要手动添加的 TXT 记录。",
+                          );
+                        } else
                           setNotice("申请已提交，后台将验证域名并签发证书。");
-                        })
-                      }
-                    />
-                  ) : (
-                    <Empty
-                      icon={<KeyRound size={38} />}
-                      title="需要先添加 DNS 授权"
-                      text="平台需要通过 DNS 验证你对域名的控制权。"
-                      action={() => navigate("credentials")}
-                      label="前往添加授权"
-                    />
-                  )}
+                      })
+                    }
+                  />
                 </>
               )}
               {view === "admin" && user.admin && overview && (
@@ -1239,40 +1255,72 @@ function App() {
           {selected.error && (
             <div className="info-note error-text">{selected.error}</div>
           )}
+          {selected.validationMethod === "manual_dns" && (
+            <ManualDNSPanel
+              certificate={selected}
+              busy={busy}
+              report={report}
+              check={() =>
+                act(async () => {
+                  await api(
+                    `/api/certificates/${selected.id}/dns-challenges/check`,
+                    "POST",
+                    {},
+                  );
+                  await refresh();
+                  setNotice("TXT 检查已提交，解析就绪后将继续签发。");
+                })
+              }
+            />
+          )}
           <dl className="detail-grid">
             <dt>证书有效期</dt>
             <dd>{latest ? date(latest.notAfter) : "等待签发"}</dd>
-            <dt>计划续期</dt>
+            <dt>
+              {selected.validationMethod === "manual_dns"
+                ? "建议重新申请"
+                : "计划续期"}
+            </dt>
             <dd>{date(selected.renewAt)}</dd>
             <dt>自动续期</dt>
             <dd>
-              <label className="check-label">
-                <input
-                  type="checkbox"
-                  checked={selected.autoRenew}
-                  disabled={busy || selected.status === "revoked"}
-                  onChange={(e) => {
-                    const autoRenew = e.target.checked;
-                    setSelected({ ...selected, autoRenew });
-                    act(async () => {
-                      try {
-                        await api(`/api/certificates/${selected.id}`, "PATCH", {
-                          autoRenew,
-                        });
-                      } finally {
-                        await refresh();
-                      }
-                    });
-                  }}
-                />{" "}
-                已{selected.autoRenew ? "开启" : "关闭"}
-              </label>
+              {selected.validationMethod === "manual_dns" ? (
+                "手动 DNS 验证，到期前需重新添加 TXT"
+              ) : (
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    checked={selected.autoRenew}
+                    disabled={busy || selected.status === "revoked"}
+                    onChange={(e) => {
+                      const autoRenew = e.target.checked;
+                      setSelected({ ...selected, autoRenew });
+                      act(async () => {
+                        try {
+                          await api(
+                            `/api/certificates/${selected.id}`,
+                            "PATCH",
+                            {
+                              autoRenew,
+                            },
+                          );
+                        } finally {
+                          await refresh();
+                        }
+                      });
+                    }}
+                  />{" "}
+                  已{selected.autoRenew ? "开启" : "关闭"}
+                </label>
+              )}
             </dd>
           </dl>
           <div className="info-note">
             <TriangleAlert size={18} />
             <span>
-              下载后请安装完整证书链和配套私钥。自动续期不会替换你服务器上的证书。
+              {selected.validationMethod === "manual_dns"
+                ? "下载后请安装完整证书链和配套私钥。此证书需要手动续期，平台会发送临期提醒。"
+                : "下载后请安装完整证书链和配套私钥。自动续期不会替换你服务器上的证书。"}
             </span>
           </div>
           <h3>证书版本</h3>
@@ -1507,17 +1555,177 @@ function CredentialForm({
     </Modal>
   );
 }
+function ManualDNSPanel({
+  certificate,
+  busy,
+  check,
+  report,
+}: {
+  certificate: Certificate;
+  busy: boolean;
+  check: () => Promise<void>;
+  report: (error: unknown) => void;
+}) {
+  const [data, setData] = useState<ManualDNS | null>(null);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState("");
+  useEffect(() => {
+    let active = true;
+    setData(null);
+    async function load() {
+      try {
+        const result = await api<ManualDNS>(
+          `/api/certificates/${certificate.id}/dns-challenges`,
+        );
+        if (active) {
+          setData(result);
+          setError("");
+        }
+      } catch (e) {
+        if (active)
+          setError(e instanceof Error ? e.message : "无法读取 TXT 记录");
+      }
+    }
+    void load();
+    const timer = setInterval(() => {
+      if (!document.hidden) void load();
+    }, 3000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [certificate.id]);
+  async function copy(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(label);
+    } catch {
+      report(new Error("复制失败，请手动选择并复制记录内容。"));
+    }
+  }
+  const completed = data?.status === "succeeded";
+  const expired = !!data?.expiresAt && data.expiresAt * 1000 <= Date.now();
+  return (
+    <section className="manual-dns-panel" aria-label="手动 DNS 验证">
+      <h3>手动 DNS 验证</h3>
+      {error && (
+        <p className="error-text" role="alert">
+          {error}
+        </p>
+      )}
+      {!data?.records.length ? (
+        <p className="subtle">
+          正在生成 TXT 验证记录，请稍候。刷新页面后也可以继续。
+        </p>
+      ) : (
+        <>
+          <p>
+            {completed
+              ? "签发已完成，可删除下列本次添加的 TXT，请保留其他记录。"
+              : "请在域名的 DNS 控制台添加下列全部 TXT 记录。相同名称的多个值需要同时保留，每个值添加为一条记录。"}
+          </p>
+          <p className="field-help">
+            以下是完整记录名称；若 DNS
+            控制台自动添加域名后缀，请填写对应的相对主机名。TTL 使用默认值即可。
+          </p>
+          {data.records.map((record, index) => (
+            <article
+              className="manual-txt-record"
+              key={`${record.name}:${record.value}`}
+            >
+              <strong>
+                {record.domain} · {record.purpose}
+              </strong>
+              <dl>
+                <dt>记录类型</dt>
+                <dd>TXT</dd>
+                <dt>记录名称</dt>
+                <dd>
+                  <code>{record.name.replace(/\.$/, "")}</code>
+                  <button
+                    type="button"
+                    className="text-button"
+                    aria-label={`复制记录名称 ${index + 1}`}
+                    onClick={() =>
+                      copy(record.name.replace(/\.$/, ""), `名称 ${index + 1}`)
+                    }
+                  >
+                    复制
+                  </button>
+                </dd>
+                <dt>记录值</dt>
+                <dd>
+                  <code>{record.value}</code>
+                  <button
+                    type="button"
+                    className="text-button"
+                    aria-label={`复制记录值 ${index + 1}`}
+                    onClick={() => copy(record.value, `记录值 ${index + 1}`)}
+                  >
+                    复制
+                  </button>
+                </dd>
+              </dl>
+            </article>
+          ))}
+          {copied && (
+            <p className="fine-print" role="status">
+              已复制{copied}
+            </p>
+          )}
+          {!completed && (
+            <>
+              <p className="fine-print">
+                本次验证有效至 {date(data.expiresAt)}
+                。解析传播可能需要几分钟；记录尚未生效时可以稍后再次检查。
+              </p>
+              {expired ? (
+                <p className="error-text">
+                  本次验证已过期，请点击“重新签发”获取新的记录。
+                </p>
+              ) : (
+                <button
+                  className="button full"
+                  disabled={busy || data.status !== "waiting_dns"}
+                  onClick={async () => {
+                    await check();
+                    setData((old) =>
+                      old ? { ...old, status: "queued" } : old,
+                    );
+                  }}
+                >
+                  检查 TXT 并继续签发{" "}
+                  <Busy
+                    active={
+                      busy ||
+                      data.status === "running" ||
+                      data.status === "queued"
+                    }
+                  />
+                </button>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function CertificateForm({
   initialDomain,
+  initialMethod,
   credentials,
   busy,
   submit,
 }: {
   initialDomain: string;
+  initialMethod?: "dns_api" | "manual_dns";
   credentials: Credential[];
   busy: boolean;
   submit: (
     input: {
+      validationMethod: "dns_api" | "manual_dns";
       name: string;
       keyType: string;
       autoRenew: boolean;
@@ -1527,6 +1735,9 @@ function CertificateForm({
   ) => void;
 }) {
   const [name, setName] = useState("");
+  const [validationMethod, setValidationMethod] = useState<
+    "dns_api" | "manual_dns"
+  >(initialMethod || (credentials.length ? "dns_api" : "manual_dns"));
   const [text, setText] = useState(initialDomain);
   const [keyType, setKeyType] = useState("rsa2048");
   const [autoRenew, setAutoRenew] = useState(true);
@@ -1560,12 +1771,14 @@ function CertificateForm({
       onSubmit={(e) => {
         e.preventDefault();
         const input = {
+          validationMethod,
           name,
           keyType,
-          autoRenew,
+          autoRenew: validationMethod === "dns_api" && autoRenew,
           bindings: domains.map((domain) => ({
             domain,
-            credentialId: selected(domain),
+            credentialId:
+              validationMethod === "manual_dns" ? "" : selected(domain),
           })),
         };
         const payload = JSON.stringify(input);
@@ -1602,34 +1815,53 @@ function CertificateForm({
         />
       </label>
       <p className="field-help">
-        每行一个域名。通配符不包含根域名，需要保护根域名时请一并添加。
-        已有 *.example.com 时，无需再添加 www.example.com 等一级子域名。
+        每行一个域名。通配符不包含根域名，需要保护根域名时请一并添加。 已有
+        *.example.com 时，无需再添加 www.example.com 等一级子域名。
       </p>
       <div className="form-step">
         <span>02</span>
         <div>
-          <h2>绑定 DNS 授权</h2>
-          <p>每个域名都需要覆盖对应区域的有效授权。</p>
+          <h2>选择 DNS 验证方式</h2>
+          <p>可以授权平台自动添加解析，也可以手动添加 TXT 记录。</p>
         </div>
       </div>
-      {domains.map((d) => (
-        <label className="binding-row" key={d}>
-          <code>{d}</code>
-          <select
-            required
-            value={selected(d)}
-            onChange={(e) => setChoices({ ...choices, [d]: e.target.value })}
-          >
-            <option value="">请选择覆盖此域名的授权</option>
-            {matches(d).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {providers[c.provider]}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
-      {domains.length === 0 && (
+      <label>
+        验证方式
+        <select
+          value={validationMethod}
+          onChange={(e) =>
+            setValidationMethod(e.target.value as "dns_api" | "manual_dns")
+          }
+        >
+          <option value="dns_api">自动 DNS 授权 · 支持自动续期</option>
+          <option value="manual_dns">手动 DNS 验证 · 自行添加 TXT</option>
+        </select>
+      </label>
+      {validationMethod === "manual_dns" ? (
+        <div className="info-note">
+          无需 DNS API 密钥。提交后将显示 TXT 记录，添加解析后点击“检查 TXT
+          并继续签发”。到期前需要重新申请并添加新的 TXT，平台会发送临期提醒。
+        </div>
+      ) : (
+        domains.map((d) => (
+          <label className="binding-row" key={d}>
+            <code>{d}</code>
+            <select
+              required
+              value={selected(d)}
+              onChange={(e) => setChoices({ ...choices, [d]: e.target.value })}
+            >
+              <option value="">请选择覆盖此域名的授权</option>
+              {matches(d).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} · {providers[c.provider]}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))
+      )}
+      {validationMethod === "dns_api" && domains.length === 0 && (
         <p className="subtle">填写域名后，在这里选择 DNS 授权。</p>
       )}
       <div className="form-step">
@@ -1646,14 +1878,16 @@ function CertificateForm({
           <option value="ec256">ECDSA P-256 · 更小的密钥</option>
         </select>
       </label>
-      <label className="check-label">
-        <input
-          type="checkbox"
-          checked={autoRenew}
-          onChange={(e) => setAutoRenew(e.target.checked)}
-        />{" "}
-        开启自动续期与邮件通知
-      </label>
+      {validationMethod === "dns_api" && (
+        <label className="check-label">
+          <input
+            type="checkbox"
+            checked={autoRenew}
+            onChange={(e) => setAutoRenew(e.target.checked)}
+          />{" "}
+          开启自动续期与邮件通知
+        </label>
+      )}
       <label className="check-label">
         <input
           required
@@ -1671,10 +1905,13 @@ function CertificateForm({
           busy ||
           domains.length === 0 ||
           domains.length > 10 ||
-          domains.some((d) => !selected(d))
+          (validationMethod === "dns_api" && domains.some((d) => !selected(d)))
         }
       >
-        提交并自动签发 <Busy active={busy} />
+        {validationMethod === "manual_dns"
+          ? "获取 TXT 验证记录"
+          : "提交并自动签发"}{" "}
+        <Busy active={busy} />
       </button>
       <p className="fine-print">
         每天最多 3 次新签或手动重签。签发结果以 CA 验证为准。
@@ -1728,6 +1965,21 @@ function Guide() {
           DNS 传播可能需要数分钟。任务中可查看进度与错误。CAA 记录应允许
           letsencrypt.org；凭据失效或 DNS API
           限流时，按任务提示修复。验证记录只清理平台本次创建的值。
+        </p>
+      </article>
+      <article className="panel">
+        <h2>手动 DNS 验证</h2>
+        <p>
+          不提供 API 密钥时，在申请页选择“手动 DNS
+          验证”，提交后打开证书详情，复制并添加全部 TXT 记录。
+          相同记录名称的多个值需要同时保留。等待解析生效后点击“检查 TXT
+          并继续签发”；未生效时可以稍后重试。 申请最长保留 24
+          小时，过期后需重新签发并使用新记录。
+        </p>
+        <p>
+          签发成功后可以删除详情页列出的本次
+          TXT，请保留其他记录。手动验证的证书无法自动续期，
+          到期前需重新申请、添加新的 TXT 并下载安装新证书。平台会发送临期提醒。
         </p>
       </article>
       <article className="panel">

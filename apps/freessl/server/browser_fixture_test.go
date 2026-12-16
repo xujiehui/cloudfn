@@ -18,7 +18,7 @@ func TestBrowserFixture(t *testing.T) {
 	if os.Getenv("FREESSL_BROWSER_FIXTURE") != "1" {
 		t.Skip("opt-in local browser fixture")
 	}
-	a, mail, _, _ := testApp(t)
+	a, mail, dns, _ := testApp(t)
 	listener, err := net.Listen("tcp", "127.0.0.1:18090")
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +39,19 @@ func TestBrowserFixture(t *testing.T) {
 	mux.HandleFunc("GET /_fixture/mailbox", func(w http.ResponseWriter, r *http.Request) {
 		code := regexp.MustCompile(`\b[0-9]{8}\b`).FindString(mail.latest(r.URL.Query().Get("email")))
 		writeJSON(w, 200, map[string]string{"code": code})
+	})
+	// Simulate the user adding TXT in their DNS console. Test binary only.
+	mux.HandleFunc("POST /_fixture/dns-records", func(w http.ResponseWriter, r *http.Request) {
+		var records []ManualTXT
+		if !decode(w, r, &records) {
+			return
+		}
+		dns.mu.Lock()
+		for _, record := range records {
+			dns.records[record.Name] = append(dns.records[record.Name], record.Value)
+		}
+		dns.mu.Unlock()
+		writeJSON(w, 200, map[string]bool{"ok": true})
 	})
 	mux.Handle("/", a.routes())
 	server := &http.Server{Handler: mux}

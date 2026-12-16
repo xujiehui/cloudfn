@@ -28,20 +28,21 @@ import (
 )
 
 type protocolCA struct {
-	mu          sync.Mutex
-	url         string
-	key         *ecdsa.PrivateKey
-	cert        *x509.Certificate
-	issuer      []byte
-	dns         *fakeDNS
-	account     jose.JSONWebKey
-	thumb       string
-	domains     []string
-	validated   map[int]bool
-	certificate []byte
-	revocations int
-	orders      int
-	err         error
+	mu                  sync.Mutex
+	url                 string
+	key                 *ecdsa.PrivateKey
+	cert                *x509.Certificate
+	issuer              []byte
+	dns                 *fakeDNS
+	account             jose.JSONWebKey
+	thumb               string
+	domains             []string
+	validated           map[int]bool
+	certificate         []byte
+	revocations         int
+	orders              int
+	reuseAuthorizations bool
+	err                 error
 }
 
 type recordingIssuer struct {
@@ -161,6 +162,11 @@ func (c *protocolCA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.orders++
 		for _, d := range in.Identifiers {
 			c.domains = append(c.domains, d.Value)
+		}
+		if c.reuseAuthorizations {
+			for index := range c.domains {
+				c.validated[index] = true
+			}
 		}
 		w.Header().Set("Location", c.url+"/order/1")
 		writeJSON(w, 201, c.order())

@@ -125,7 +125,7 @@ func maintenance(args []string) error {
 		}
 		digest := sha256.Sum256(b)
 		manifest := backupManifest{Schema: 1, SHA256: hex.EncodeToString(digest[:]), KeyIDs: []string{}}
-		rows, e := db.Query("SELECT substr(sealed,1,instr(sealed,'.')-1) FROM credentials UNION SELECT substr(sealed,1,instr(sealed,'.')-1) FROM versions UNION SELECT substr(sealed,1,instr(sealed,'.')-1) FROM acme_accounts UNION SELECT substr(sealed,1,instr(sealed,'.')-1) FROM dns_journal UNION SELECT substr(value,1,instr(value,'.')-1) FROM settings WHERE key='vault_check'")
+		rows, e := db.Query("SELECT substr(sealed,1,instr(sealed,'.')-1) FROM credentials UNION SELECT substr(sealed,1,instr(sealed,'.')-1) FROM versions UNION SELECT substr(sealed,1,instr(sealed,'.')-1) FROM acme_accounts UNION SELECT substr(sealed,1,instr(sealed,'.')-1) FROM dns_journal UNION SELECT substr(sealed,1,instr(sealed,'.')-1) FROM manual_orders UNION SELECT substr(value,1,instr(value,'.')-1) FROM settings WHERE key='vault_check'")
 		if e != nil {
 			return e
 		}
@@ -167,6 +167,7 @@ func encryptedRecords(db *sql.DB) ([]sealedRecord, error) {
 		{"versions", "SELECT v.id,c.user_id,v.sealed FROM versions v JOIN certificates c ON c.id=v.certificate_id"},
 		{"acme_accounts", "SELECT environment,'',sealed FROM acme_accounts"},
 		{"dns_journal", "SELECT id,'',sealed FROM dns_journal"},
+		{"manual_orders", "SELECT job_id,'',sealed FROM manual_orders"},
 		{"settings", "SELECT key,'',value FROM settings WHERE key='vault_check'"},
 	} {
 		rows, e := db.Query(spec.query)
@@ -188,6 +189,8 @@ func encryptedRecords(db *sql.DB) ([]sealedRecord, error) {
 				r.context = "acme:" + r.key
 			case "dns_journal":
 				r.context = "dns-journal:" + r.key
+			case "manual_orders":
+				r.context = "manual-order:" + r.key
 			case "settings":
 				r.context = "vault-check"
 			}
@@ -236,6 +239,9 @@ func rewrap(db *sql.DB, v *Vault) error {
 		value := "sealed"
 		if r.table == "acme_accounts" {
 			column = "environment"
+		}
+		if r.table == "manual_orders" {
+			column = "job_id"
 		}
 		if r.table == "settings" {
 			column = "key"

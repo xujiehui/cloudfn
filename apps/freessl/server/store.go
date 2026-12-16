@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS acme_accounts(environment TEXT PRIMARY KEY,sealed BLO
 CREATE TABLE IF NOT EXISTS notices(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),dedupe TEXT NOT NULL UNIQUE,subject TEXT NOT NULL,body TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'queued',attempts INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL,created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS manual_orders(job_id TEXT PRIMARY KEY REFERENCES jobs(id),sealed BLOB NOT NULL,expires_at INTEGER NOT NULL,confirmed INTEGER NOT NULL DEFAULT 0,completed_version TEXT NOT NULL DEFAULT '');
 INSERT OR IGNORE INTO settings(key,value) VALUES('schema_version','1');
 `
 
@@ -50,6 +51,20 @@ func openDB(path string) (*sql.DB, error) {
 	// One connection makes read/check/write transactions deterministic on one host.
 	db.SetMaxOpenConns(1)
 	if _, err = db.Exec(schema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	// Additive migration keeps existing API-authorized certificates unchanged.
+	var hasMethod int
+	if err = db.QueryRow("SELECT count(*) FROM pragma_table_info('certificates') WHERE name='validation_method'").Scan(&hasMethod); err == nil && hasMethod == 0 {
+		_, err = db.Exec("ALTER TABLE certificates ADD COLUMN validation_method TEXT NOT NULL DEFAULT 'dns_api'")
+	}
+	if err == nil {
+		_, err = db.Exec(`DROP INDEX IF EXISTS jobs_one_active_certificate;
+CREATE UNIQUE INDEX jobs_one_active_certificate ON jobs(certificate_id) WHERE status IN ('queued','running','waiting_dns');
+UPDATE settings SET value='2' WHERE key='schema_version';`)
+	}
+	if err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -101,19 +116,20 @@ type Binding struct {
 	CredentialID string `json:"credentialId"`
 }
 type Certificate struct {
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	Domains       []string  `json:"domains"`
-	KeyType       string    `json:"keyType"`
-	AutoRenew     bool      `json:"autoRenew"`
-	Status        string    `json:"status"`
-	LatestVersion *string   `json:"latestVersion"`
-	Error         string    `json:"error"`
-	RenewAt       int64     `json:"renewAt"`
-	CreatedAt     int64     `json:"createdAt"`
-	Bindings      []Binding `json:"bindings"`
-	Versions      []Version `json:"versions"`
-	UserID        string    `json:"-"`
+	ValidationMethod string    `json:"validationMethod"`
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	Domains          []string  `json:"domains"`
+	KeyType          string    `json:"keyType"`
+	AutoRenew        bool      `json:"autoRenew"`
+	Status           string    `json:"status"`
+	LatestVersion    *string   `json:"latestVersion"`
+	Error            string    `json:"error"`
+	RenewAt          int64     `json:"renewAt"`
+	CreatedAt        int64     `json:"createdAt"`
+	Bindings         []Binding `json:"bindings"`
+	Versions         []Version `json:"versions"`
+	UserID           string    `json:"-"`
 }
 type Version struct {
 	ID        string `json:"id"`
@@ -148,7 +164,7 @@ func (a *App) credential(owner, key string) (Credential, error) {
 func (a *App) certificate(owner, key string) (Certificate, error) {
 	var c Certificate
 	var domains string
-	err := a.db.QueryRow("SELECT id,user_id,name,domains,key_type,auto_renew,status,latest_version,error,renew_at,created_at FROM certificates WHERE id=? AND user_id=?", key, owner).Scan(&c.ID, &c.UserID, &c.Name, &domains, &c.KeyType, &c.AutoRenew, &c.Status, &c.LatestVersion, &c.Error, &c.RenewAt, &c.CreatedAt)
+	err := a.db.QueryRow("SELECT id,user_id,name,domains,key_type,auto_renew,status,latest_version,error,renew_at,created_at,validation_method FROM certificates WHERE id=? AND user_id=?", key, owner).Scan(&c.ID, &c.UserID, &c.Name, &domains, &c.KeyType, &c.AutoRenew, &c.Status, &c.LatestVersion, &c.Error, &c.RenewAt, &c.CreatedAt, &c.ValidationMethod)
 	if err != nil {
 		return c, err
 	}

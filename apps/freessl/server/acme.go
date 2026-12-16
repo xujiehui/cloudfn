@@ -114,18 +114,9 @@ func (i *ACMEIssuer) client(ctx context.Context) (*lego.Client, error) {
 	user := &acmeUser{Email: saved.Email, Registration: saved.Registration, Key: key}
 	cfg := lego.NewConfig(user)
 	cfg.UserAgent = "CloudFn-FreeSSL/1.0"
-	cfg.CADirURL = lego.DirectoryURLLetsEncryptStaging
-	if a.cfg.Environment == "production" {
-		cfg.CADirURL = lego.DirectoryURLLetsEncrypt
-	}
-	if i.directory != "" {
-		cfg.CADirURL = i.directory
-	}
-	cfg.HTTPClient = &http.Client{Timeout: 45 * time.Second, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 30 * time.Second, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
+	cfg.CADirURL = i.directoryURL()
+	cfg.HTTPClient = i.transportClient()
 	cfg.Certificate.Timeout = 5 * time.Minute
-	if i.httpClient != nil {
-		cfg.HTTPClient = i.httpClient
-	}
 	client, err := lego.NewClient(cfg)
 	if err != nil {
 		return nil, err
@@ -146,6 +137,23 @@ func (i *ACMEIssuer) client(ctx context.Context) (*lego.Client, error) {
 		}
 	}
 	return client, nil
+}
+
+func (i *ACMEIssuer) directoryURL() string {
+	if i.directory != "" {
+		return i.directory
+	}
+	if i.app.cfg.Environment == "production" {
+		return lego.DirectoryURLLetsEncrypt
+	}
+	return lego.DirectoryURLLetsEncryptStaging
+}
+
+func (i *ACMEIssuer) transportClient() *http.Client {
+	if i.httpClient != nil {
+		return i.httpClient
+	}
+	return &http.Client{Timeout: 45 * time.Second, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 30 * time.Second, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
 }
 func (i *ACMEIssuer) Issue(ctx context.Context, j Job, c Certificate, creds map[string]Credential) (Material, error) {
 	client, err := i.client(ctx)

@@ -23,6 +23,7 @@ export type Version = {
   createdAt: number;
 };
 export type Certificate = {
+  validationMethod: "dns_api" | "manual_dns";
   id: string;
   name: string;
   domains: string[];
@@ -35,6 +36,18 @@ export type Certificate = {
   createdAt: number;
   bindings: Binding[];
   versions: Version[];
+};
+export type ManualDNS = {
+  jobId: string;
+  status: string;
+  expiresAt: number;
+  records: {
+    domain: string;
+    name: string;
+    type: string;
+    value: string;
+    purpose: string;
+  }[];
 };
 export type Job = {
   id: string;

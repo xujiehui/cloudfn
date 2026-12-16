@@ -1810,3 +1810,48 @@ textarea {
     transition: none !important;
   }
 }
+/* Manual TXT values remain readable and selectable on narrow screens. */
+.manual-dns-panel {
+  margin: 1.25rem 0;
+}
+.manual-dns-panel > p {
+  line-height: 1.7;
+}
+.manual-dns-panel .fine-print {
+  color: #656176;
+}
+.manual-txt-record {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  min-width: 0;
+}
+.manual-txt-record > strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.manual-txt-record dl {
+  margin: 0.75rem 0 0;
+}
+.manual-txt-record dt {
+  font-size: 0.8rem;
+  color: #64748b;
+  margin-top: 0.75rem;
+}
+.manual-txt-record dd {
+  margin: 0.25rem 0 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.manual-txt-record code {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.manual-txt-record button {
+  flex-shrink: 0;
+}

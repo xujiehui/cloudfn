@@ -56,6 +56,8 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("POST /api/certificates", a.createCertificate)
 	m.HandleFunc("GET /api/certificates/{id}", a.getCertificate)
 	m.HandleFunc("PATCH /api/certificates/{id}", a.updateCertificate)
+	m.HandleFunc("GET /api/certificates/{id}/dns-challenges", a.getManualDNS)
+	m.HandleFunc("POST /api/certificates/{id}/dns-challenges/check", a.confirmManualDNS)
 	for _, kind := range []string{"reissue", "revoke"} {
 		m.HandleFunc("POST /api/certificates/{id}/"+kind, func(w http.ResponseWriter, r *http.Request) { a.certificateAction(w, r, kind) })
 	}
@@ -315,16 +317,27 @@ func (a *App) createCertificate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name      string    `json:"name"`
-		Bindings  []Binding `json:"bindings"`
-		KeyType   string    `json:"keyType"`
-		AutoRenew bool      `json:"autoRenew"`
+		ValidationMethod string    `json:"validationMethod"`
+		Name             string    `json:"name"`
+		Bindings         []Binding `json:"bindings"`
+		KeyType          string    `json:"keyType"`
+		AutoRenew        bool      `json:"autoRenew"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	if in.KeyType == "" {
 		in.KeyType = "rsa2048"
+	}
+	if in.ValidationMethod == "" {
+		in.ValidationMethod = "dns_api"
+	}
+	if in.ValidationMethod != "dns_api" && in.ValidationMethod != "manual_dns" {
+		apiError(w, 400, "invalid_validation_method", "请选择自动 DNS 授权或手动 DNS 验证")
+		return
+	}
+	if in.ValidationMethod == "manual_dns" {
+		in.AutoRenew = false
 	}
 	if len(in.Bindings) < 1 || len(in.Bindings) > 10 || len(in.Name) < 1 || len(in.Name) > 80 || in.KeyType != "rsa2048" && in.KeyType != "ec256" {
 		apiError(w, 400, "invalid_certificate", "请填写名称、1 至 10 个域名和有效密钥类型")
@@ -338,6 +351,16 @@ func (a *App) createCertificate(w http.ResponseWriter, r *http.Request) {
 		if e != nil || seen[d] {
 			apiError(w, 400, "invalid_domain", "域名格式不正确或重复")
 			return
+		}
+		if in.ValidationMethod == "manual_dns" {
+			if b.CredentialID != "" {
+				apiError(w, 400, "invalid_binding", "手动 DNS 验证无需提供 API 授权")
+				return
+			}
+			in.Bindings[i].Domain = d
+			domains = append(domains, d)
+			seen[d] = true
+			continue
 		}
 		c, e := a.credential(u.ID, b.CredentialID)
 		if e != nil || c.Disabled || !inZone(d, c.Zone) {
@@ -384,9 +407,9 @@ func (a *App) createCertificate(w http.ResponseWriter, r *http.Request) {
 	}
 	key, job := id(), id()
 	now := stamp(a.now())
-	_, err = tx.Exec("INSERT INTO certificates(id,user_id,name,domains,key_type,auto_renew,created_at) VALUES(?,?,?,?,?,?,?)", key, u.ID, in.Name, jsonText(domains), in.KeyType, in.AutoRenew, now)
+	_, err = tx.Exec("INSERT INTO certificates(id,user_id,name,domains,key_type,auto_renew,created_at,validation_method) VALUES(?,?,?,?,?,?,?,?)", key, u.ID, in.Name, jsonText(domains), in.KeyType, in.AutoRenew, now, in.ValidationMethod)
 	for _, b := range in.Bindings {
-		if err == nil {
+		if err == nil && in.ValidationMethod == "dns_api" {
 			_, err = tx.Exec("INSERT INTO bindings VALUES(?,?,?)", key, b.Domain, b.CredentialID)
 		}
 	}
@@ -410,6 +433,15 @@ func (a *App) updateCertificate(w http.ResponseWriter, r *http.Request) {
 		AutoRenew bool `json:"autoRenew"`
 	}
 	if !decode(w, r, &in) {
+		return
+	}
+	c, err := a.certificate(u.ID, r.PathValue("id"))
+	if err != nil {
+		apiError(w, 404, "not_found", "证书不存在")
+		return
+	}
+	if c.ValidationMethod == "manual_dns" && in.AutoRenew {
+		apiError(w, 400, "manual_renewal_required", "手动 DNS 验证需要在续期时重新添加 TXT，不能开启自动续期")
 		return
 	}
 	res, e := a.db.Exec("UPDATE certificates SET auto_renew=?,retry_after=0 WHERE id=? AND user_id=?", in.AutoRenew, r.PathValue("id"), u.ID)
@@ -685,7 +717,7 @@ func (a *App) disableUser(key string, disabled bool) error {
 	}
 	if disabled {
 		_, _ = tx.Exec("DELETE FROM sessions WHERE user_id=?", key)
-		_, _ = tx.Exec("UPDATE jobs SET status='cancelled',stage='账户已停用',finished_at=? WHERE user_id=? AND status='queued'", stamp(a.now()), key)
+		_, _ = tx.Exec("UPDATE jobs SET status='cancelled',stage='账户已停用',finished_at=? WHERE user_id=? AND status IN ('queued','waiting_dns')", stamp(a.now()), key)
 	}
 	if e = tx.Commit(); e != nil {
 		return e

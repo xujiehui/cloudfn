@@ -135,6 +135,77 @@ def run(browser, width, email):
     return {"width": width, "domains": len(domains), "consoleErrors": errors, "passed": True}
 
 
+def run_manual(browser, width):
+    context = browser.new_context(viewport={"width": width, "height": 950}, accept_downloads=True,
+                                  permissions=["clipboard-read", "clipboard-write"])
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    email = f"manual-{width}@example.com"
+    page.goto(origin)
+    page.get_by_role("button", name="手动 DNS 验证", exact=True).click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("邮箱地址").fill(email)
+    dialog.get_by_role("button", name="发送验证码", exact=True).click()
+    expect(dialog.get_by_label("8 位验证码")).to_be_visible()
+    code = context.request.get(origin + "/_fixture/mailbox", params={"email": email}).json()["code"]
+    dialog.get_by_label("8 位验证码").fill(code)
+    dialog.get_by_role("button", name="验证并登录").click()
+    expect(dialog).not_to_be_visible()
+    page.locator("nav").get_by_role("button", name="证书管理").click()
+    page.locator(".sidebar").get_by_role("button", name="申请证书", exact=True).click()
+    assert context.request.get(origin + "/api/dns-credentials").json() == []
+    expect(page.get_by_role("combobox", name="验证方式", exact=True)).to_have_value("manual_dns")
+    name = f"手动 DNS 验收 {width}"
+    page.get_by_label("证书名称").fill(name)
+    page.get_by_label("需要保护的域名").fill("example.com\n*.example.com")
+    page.get_by_role("checkbox").last.check()
+    no_overflow(page)
+    page.screenshot(path=str(output / f"manual-apply-{width}.png"), full_page=True)
+    page.get_by_role("button", name="获取 TXT 验证记录").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_role("heading", name="手动 DNS 验证", exact=True)).to_be_visible()
+    expect(dialog.locator(".manual-txt-record").first).to_be_visible(timeout=20000)
+    cert = context.request.get(origin + "/api/certificates").json()[0]
+    assert cert["validationMethod"] == "manual_dns" and cert["autoRenew"] is False
+    data = context.request.get(origin + f"/api/certificates/{cert['id']}/dns-challenges").json()
+    dialog.get_by_role("button", name="复制记录值 1", exact=True).click()
+    assert page.evaluate("navigator.clipboard.readText()") == data["records"][0]["value"]
+    # Refresh and reopen the request: stored records must remain unchanged.
+    page.reload()
+    page.locator("nav").get_by_role("button", name="证书管理").click()
+    row = page.locator(".certificate-row").filter(has_text=name)
+    expect(row.get_by_text("等待添加 TXT", exact=True)).to_be_visible(timeout=20000)
+    row.click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.locator(".manual-txt-record").first).to_be_visible()
+    before = context.request.get(origin + f"/api/certificates/{cert['id']}/dns-challenges").json()
+    assert before["records"] == data["records"]
+    dialog.get_by_role("button", name="检查 TXT 并继续签发").click()
+    expect(dialog.get_by_text("尚未解析到全部 TXT", exact=False)).to_be_visible(timeout=20000)
+    expect(dialog.get_by_role("button", name="检查 TXT 并继续签发")).to_be_enabled(timeout=20000)
+    added = context.request.post(origin + "/_fixture/dns-records", data=data["records"])
+    assert added.ok
+    no_overflow(page)
+    page.screenshot(path=str(output / f"manual-records-{width}.png"), full_page=True)
+    dialog.get_by_role("button", name="检查 TXT 并继续签发").click()
+    expect(dialog.get_by_text("已签发", exact=True)).to_be_visible(timeout=20000)
+    expect(dialog.get_by_text("签发已完成，可删除下列本次添加的 TXT", exact=False)).to_be_visible(timeout=20000)
+    expect(dialog.get_by_text("此证书需要手动续期", exact=False)).to_be_visible()
+    with page.expect_download() as download:
+        dialog.get_by_role("button", name="下载 ZIP").click()
+    target = output / f"manual-bundle-{width}.zip"
+    download.value.save_as(target)
+    with ZipFile(target) as bundle:
+        assert b"PRIVATE KEY" in bundle.read("privkey.pem")
+    no_overflow(page)
+    page.screenshot(path=str(output / f"manual-issued-{width}.png"), full_page=True)
+    assert not errors, errors
+    context.close()
+    return {"width": width, "flow": "manual-dns-without-api-credentials", "recordsPersisted": True,
+            "missingTXTWaits": True, "copyAndDownload": True, "passed": True}
+
+
 with sync_playwright() as playwright:
     options = {"headless": True, "args": ["--no-sandbox"]}
     if os.environ.get("FREESSL_CHROMIUM"):
@@ -143,7 +214,8 @@ with sync_playwright() as playwright:
         # Use full Chromium's headless mode, matching the CI browser install.
         options["channel"] = "chromium"
     browser = playwright.chromium.launch(**options)
-    results = [run(browser, 1440, "admin@example.com"), run(browser, 390, "mobile@example.com")]
+    results = [run(browser, 1440, "admin@example.com"), run(browser, 390, "mobile@example.com"),
+               run_manual(browser, 1440), run_manual(browser, 390)]
     browser.close()
     (output / "report.json").write_text(json.dumps(results, ensure_ascii=False, indent=2))
     print(json.dumps(results, ensure_ascii=False))

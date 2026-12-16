@@ -24,7 +24,7 @@ func nullable(s string) any {
 // In-flight orders reserve capacity. Failed and expired requests do not consume
 // valid-certificate slots forever; reactivating them must reserve a slot again.
 func (a *App) certificateCapacity(tx *sql.Tx, user, exclude string) bool {
-	query := " FROM certificates c WHERE c.id<>? AND c.status!='revoked' AND (EXISTS(SELECT 1 FROM versions v WHERE v.id=c.latest_version AND v.certificate_id=c.id AND v.revoked=0 AND v.not_after>?) OR EXISTS(SELECT 1 FROM jobs j WHERE j.certificate_id=c.id AND j.kind IN ('issue','reissue','renew') AND j.status IN ('queued','running')))"
+	query := " FROM certificates c WHERE c.id<>? AND c.status!='revoked' AND (EXISTS(SELECT 1 FROM versions v WHERE v.id=c.latest_version AND v.certificate_id=c.id AND v.revoked=0 AND v.not_after>?) OR EXISTS(SELECT 1 FROM jobs j WHERE j.certificate_id=c.id AND j.kind IN ('issue','reissue','renew') AND j.status IN ('queued','running','waiting_dns')))"
 	var total, mine int
 	if err := tx.QueryRow("SELECT count(*)"+query, exclude, stamp(a.now())).Scan(&total); err != nil {
 		return false
@@ -253,6 +253,12 @@ func (a *App) runJob(parent context.Context, j Job) {
 	if cleanupErr != nil {
 		a.notice(j.UserID, "cleanup:"+j.ID, "域名验证记录需要处理", "任务 "+j.ID+" 的 DNS 验证记录尚未清理成功，平台将继续重试。请检查 DNS 授权是否仍有效。")
 	}
+	var waiting *manualWaiting
+	if errors.As(err, &waiting) && parent.Err() == nil && ctx.Err() == nil {
+		_, _ = a.db.Exec("UPDATE jobs SET status='waiting_dns',stage='等待手动添加 TXT',error=?,lease_until=0,attempts=max(attempts-1,0) WHERE id=?", waiting.Message, j.ID)
+		_, _ = a.db.Exec("UPDATE certificates SET status=CASE WHEN latest_version IS NULL THEN 'waiting_dns' ELSE status END,error=? WHERE id=?", waiting.Message, j.CertificateID.String)
+		return
+	}
 	if err == nil {
 		_, _ = a.db.Exec("UPDATE jobs SET status='succeeded',stage='已完成',error='',finished_at=?,lease_until=0 WHERE id=?", stamp(a.now()), j.ID)
 		a.audit(j.UserID, j.Kind+"_succeeded", j.ID)
@@ -337,6 +343,20 @@ func (a *App) perform(ctx context.Context, j Job) error {
 	if !capacity {
 		return &IssueError{Code: "certificate_quota", Message: "有效证书及排队申请已达到上限，请释放名额后重试", Retry: true, After: time.Hour}
 	}
+	if c.ValidationMethod == "manual_dns" {
+		if j.Kind == "renew" {
+			return &IssueError{Code: "manual_renewal_required", Message: "手动 DNS 验证需要重新申请并添加 TXT"}
+		}
+		var completed string
+		if a.db.QueryRow("SELECT completed_version FROM manual_orders WHERE job_id=?", j.ID).Scan(&completed) == nil && completed != "" {
+			return nil
+		}
+		material, err := a.issueManual(ctx, j, c)
+		if err != nil {
+			return err
+		}
+		return a.saveIssued(ctx, j, c, material, nil)
+	}
 	creds := map[string]Credential{}
 	zones := []string{}
 	for _, b := range c.Bindings {
@@ -386,7 +406,11 @@ func (a *App) perform(ctx context.Context, j Job) error {
 	if err != nil {
 		return err
 	}
-	if err = ctx.Err(); err != nil {
+	return a.saveIssued(ctx, j, c, material, creds)
+}
+
+func (a *App) saveIssued(ctx context.Context, j Job, c Certificate, material Material, creds map[string]Credential) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	leaf, err := validateMaterial(material, c.Domains)
@@ -398,11 +422,12 @@ func (a *App) perform(ctx context.Context, j Job) error {
 	if err != nil {
 		return err
 	}
-	tx, err = a.db.Begin()
+	tx, err := a.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer rollback(tx)
+	var disabled bool
 	if err = tx.QueryRow("SELECT disabled FROM users WHERE id=?", j.UserID).Scan(&disabled); err != nil || disabled {
 		return &IssueError{Code: "account_disabled", Message: "账户已停用"}
 	}
@@ -413,6 +438,9 @@ func (a *App) perform(ctx context.Context, j Job) error {
 		}
 	}
 	_, err = tx.Exec("INSERT INTO versions(id,certificate_id,sealed,not_before,not_after,serial,created_at) VALUES(?,?,?,?,?,?,?)", version, c.ID, sealed, stamp(leaf.NotBefore), stamp(leaf.NotAfter), leaf.SerialNumber.String(), stamp(a.now()))
+	if err == nil && c.ValidationMethod == "manual_dns" {
+		_, err = tx.Exec("UPDATE manual_orders SET completed_version=? WHERE job_id=?", version, j.ID)
+	}
 	renew := fallbackRenewal(leaf.NotBefore, leaf.NotAfter)
 	if err == nil {
 		_, err = tx.Exec("UPDATE certificates SET latest_version=?,status='issued',error='',retry_after=0,renew_at=?,ari_check_at=0 WHERE id=?", version, stamp(renew), c.ID)
@@ -423,7 +451,14 @@ func (a *App) perform(ctx context.Context, j Job) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	a.notice(j.UserID, "issued:"+version, "证书已签发，请下载安装", strings.Join(c.Domains, ", ")+" 的证书已签发。\n\n平台自动续期不会更新你的服务器。请登录下载并安装新的完整证书链和配套私钥。\n"+a.cfg.Origin)
+	renewalMessage := "平台自动续期不会更新你的服务器。"
+	if c.ValidationMethod == "manual_dns" {
+		renewalMessage = "本证书使用手动 DNS 验证，到期前请重新申请并添加新的 TXT。签发完成后可删除本次添加的 TXT，请保留其他记录。"
+		// The certificate version now owns the encrypted private key. Keep only
+		// the public TXT instructions for the user's exact-record cleanup.
+		a.clearManualKey(j.ID)
+	}
+	a.notice(j.UserID, "issued:"+version, "证书已签发，请下载安装", strings.Join(c.Domains, ", ")+" 的证书已签发。\n\n"+renewalMessage+"请登录下载并安装新的完整证书链和配套私钥。\n"+a.cfg.Origin)
 	return nil
 }
 func fallbackRenewal(before, after time.Time) time.Time { return before.Add(after.Sub(before) * 2 / 3) }
@@ -463,6 +498,7 @@ func (a *App) revokeCertificate(ctx context.Context, j Job, c Certificate) error
 }
 func (a *App) schedule(ctx context.Context) {
 	now := stamp(a.now())
+	a.expireManualOrders()
 	rows, err := a.db.Query("SELECT c.id,c.user_id,c.latest_version,c.renew_at,c.ari_check_at FROM certificates c JOIN users u ON u.id=c.user_id WHERE c.status='issued' AND c.auto_renew=1 AND u.disabled=0 AND c.retry_after<=?", now)
 	if err != nil {
 		return
@@ -504,16 +540,16 @@ func (a *App) schedule(ctx context.Context) {
 		}
 	}
 	// Notices refer to the certificate managed here, not a remotely installed copy.
-	rows, err = a.db.Query("SELECT c.id,c.user_id,c.domains,v.id,v.not_after FROM certificates c JOIN versions v ON v.id=c.latest_version JOIN users u ON u.id=c.user_id WHERE c.status='issued' AND u.disabled=0 AND v.not_after<?", now+7*86400)
+	rows, err = a.db.Query("SELECT c.id,c.user_id,c.domains,v.id,v.not_after,c.validation_method FROM certificates c JOIN versions v ON v.id=c.latest_version JOIN users u ON u.id=c.user_id WHERE c.status='issued' AND u.disabled=0 AND v.not_after<?", now+7*86400)
 	if err == nil {
 		type expiry struct {
-			id, user, domains, version string
-			at                         int64
+			id, user, domains, version, method string
+			at                                 int64
 		}
 		out := []expiry{}
 		for rows.Next() {
 			var e expiry
-			if rows.Scan(&e.id, &e.user, &e.domains, &e.version, &e.at) == nil {
+			if rows.Scan(&e.id, &e.user, &e.domains, &e.version, &e.at, &e.method) == nil {
 				out = append(out, e)
 			}
 		}
@@ -526,7 +562,11 @@ func (a *App) schedule(ctx context.Context) {
 			if e.at-now < 86400 {
 				threshold = 1
 			}
-			a.notice(e.user, fmt.Sprintf("expiry:%s:%d", e.version, threshold), "证书临期提醒", e.domains+" 的平台证书即将到期，请检查续期状态。平台无法确认你服务器上已安装的证书。\n"+a.cfg.Origin)
+			action := "请检查续期状态。"
+			if e.method == "manual_dns" {
+				action = "此证书使用手动 DNS 验证，请重新签发、添加新的 TXT，并下载安装新证书。"
+			}
+			a.notice(e.user, fmt.Sprintf("expiry:%s:%d", e.version, threshold), "证书临期提醒", e.domains+" 的平台证书即将到期，"+action+"平台无法确认你服务器上已安装的证书。\n"+a.cfg.Origin)
 		}
 	}
 	a.cleanupOrphans(ctx)

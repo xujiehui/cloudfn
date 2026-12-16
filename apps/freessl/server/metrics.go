@@ -23,6 +23,7 @@ func (a *App) metrics(w http.ResponseWriter, r *http.Request) {
 		{"certificates", "Managed certificate requests", "SELECT count(*) FROM certificates WHERE status!='revoked'"},
 		{"jobs_queued", "Queued jobs", "SELECT count(*) FROM jobs WHERE status='queued'"},
 		{"jobs_running", "Running jobs", "SELECT count(*) FROM jobs WHERE status='running'"},
+		{"jobs_waiting_dns", "Jobs waiting for user TXT records", "SELECT count(*) FROM jobs WHERE status='waiting_dns'"},
 		{"jobs_failed", "Jobs requiring intervention", "SELECT count(*) FROM jobs WHERE status='failed'"},
 		{"dns_cleanup_pending", "Uncleaned DNS journal entries", "SELECT count(*) FROM dns_journal WHERE cleaned=0"},
 		{"mail_failed", "Undelivered notices", "SELECT count(*) FROM notices WHERE status='failed'"},
