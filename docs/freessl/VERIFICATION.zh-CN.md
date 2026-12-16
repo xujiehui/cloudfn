@@ -1,6 +1,6 @@
 # FreeSSL 实施与验收记录
 
-日期：2026-12-16。代码位于 `apps/freessl`。目标站点为 https://freessl.cloudfn.cn；本记录不表示该站点已上线。
+日期：2026-12-16。代码位于 `apps/freessl`。生产公网 https://freessl.cloudfn.cn 已启用；实际验收结果与待完成项见本文末尾的公网启用记录。
 
 ## 已完成的实现
 
@@ -147,3 +147,14 @@
 - 主办者已填写，新增 `FREESSL_OPERATOR_NAME` 并在服务条款／隐私页面显示；生产启动要求提供有效主办者名称。生产环境文件、CNAME 验证区及独立监控令牌已准备，邮箱告警按部署者选择使用现有 SMTP；实际秘密保存在服务器私有目录。
 - 本机数据库与秘密备份目录分别为 `/var/backups/cloudfn-freessl-db`、`/var/backups/cloudfn-freessl-keys`，权限 0700。实际 staging 数据库已完成一致性备份，使用分开保存的 keyring 在无网络临时卷完成恢复与全部密文验证，各表数量及内容摘要均与停止时的数据一致，原服务已恢复健康。成功报告为 `/var/backups/cloudfn-freessl-db/staging-20261216T045950Z-776557.report.json`。两处仍在同一系统盘，此项不计为异地灾难恢复。
 - 新增可复用的主机备份脚本、每日备份 timer、每分钟健康／指标／磁盘／备份监控及管理员邮件告警 timer。告警覆盖持续时间、重复抑制、恢复通知与投递失败后的重试，本地四项行为测试通过。前端生产构建、Go 全套竞态测试及 vet 通过；本次完整 CI、生产实例、真实邮件告警和公网验收待记录。
+
+## 生产公网启用（2026-12-16）
+
+- https://freessl.cloudfn.cn 已启用，首页与生产 `/api/config` 返回 200，CNAME 模式可用。Caddy 管理站点 HTTPS，系统信任验证及 TLS 1.3 握手通过，本站证书有效至 2027-03-16；这不是用户申请证书的签发验收结果。
+- 源码提交 `9becb9a11573d83e4353563d729d19b81ddfc22b` 的 [CI 49723205342](https://github.com/xujiehui/cloudfn/actions/runs/49723205342) 全部通过，包含前端构建、Go 竞态测试／vet、三种验证模式桌面／手机浏览器验收、主办者展示、四项告警行为测试及镜像发布。归档 7,167,203 字节，SHA-256 为 `6aa13a43231ea5073bce0c7c3e41344b915b731a371501524e692443cb2f9e37`，与 GitHub 官方清单及资产摘要一致；归档经 ghfast.top 下载后校验加载。
+- 独立生产容器 `cloudfn-freessl-1` 运行该完整 SHA 镜像，镜像 ID 为 `sha256:4c8ae240cef3d00c4d993b5ae121088c3f2785996e91c9047992c3a3d6f6cfee`，只读根文件系统、UID 65532、0.5 CPU／512 MiB 限制。独立卷 `cloudfn_freessl-data` 从空库初始化，环境锁定 `production`，没有复制 staging 用户、会话、证书或 ACME 账户。本机端口为 `127.0.0.1:8190`。
+- Caddy 新增单独主机路由；现有官网、控制台和 Caddy 容器 ID、启动时间保持，官网返回 200、控制台返回 303 登录跳转。原配置备份为 `/opt/cloudfn/deployment-backups/freessl-public-20261216T051046Z/`；生产发布证据位于 `/opt/cloudfn/freessl-releases/9becb9a11573/`，运维方法见其中 `OPERATIONS.zh-CN.md`。
+- 真实公网的 1440px／390px 浏览器通过首页、CNAME 入口、服务条款主办者展示，无脚本错误、横向溢出或 staging 提示。公网 `/internal/metrics`、测试邮件箱、私密环境与 Git 路径返回 404；未登录证书接口返回 401，跨站 POST 返回 403。产物为 `outputs/freessl-production/`，私有检查报告为 `production-public-acceptance.json`。
+- 初次生产数据库已实际分开备份并在隔离卷恢复验证；每日 03:30 后五分钟内备份 timer 和每分钟邮件告警 timer 已启用。主机监控实际执行成功，健康／指标可达、当前无活动告警。管理员邮箱通道测试已被真实 SMTP 接受；不声称收件人已经确认收取。
+- 清理本次开发的可再生 Go 构建缓存后，可用磁盘约 3.2 GiB。生产服务空闲内存约 8 MiB，既有应用保持健康。两处备份仍在同一系统盘，未验证异地灾难恢复；按部署者明确选择，管理员邮箱使用现有 SMTP，三平台实测不作为本轮阻塞项。
+- **尚待完成的生产证书验收**：已通过真实公开 API 向管理员邮箱发送登录验证码，等待部署者填写 `/etc/cloudfn/freessl/production-login-code`。客户端仅通过真实验证码建立会话，未直接写入用户／会话或修改验证时间。随后使用同一流程完成正式 CA 的 CNAME 根域名／通配符签发、近期登录下载、系统信任链、私钥匹配和本机 TLS 安装验证；完成前不将整体上线验收标记为通过。
