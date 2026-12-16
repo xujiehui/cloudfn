@@ -354,6 +354,11 @@ func (a *App) createCertificate(w http.ResponseWriter, r *http.Request) {
 		domains = append(domains, d)
 		seen[d] = true
 	}
+	if err := validateDomainSet(domains); err != nil {
+		failure := safeIssueError(err)
+		apiError(w, 400, failure.Code, failure.Message)
+		return
+	}
 	sort.Strings(domains)
 	tx, err := a.db.Begin()
 	if err != nil {

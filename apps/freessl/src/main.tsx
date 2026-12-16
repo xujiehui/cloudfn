@@ -1603,6 +1603,7 @@ function CertificateForm({
       </label>
       <p className="field-help">
         每行一个域名。通配符不包含根域名，需要保护根域名时请一并添加。
+        已有 *.example.com 时，无需再添加 www.example.com 等一级子域名。
       </p>
       <div className="form-step">
         <span>02</span>

@@ -1,6 +1,6 @@
 # FreeSSL 实施与验收记录
 
-日期：2026-12-15。代码位于 `apps/freessl`。目标站点为 https://freessl.cloudfn.cn；本记录不表示该站点已上线。
+日期：2026-12-16。代码位于 `apps/freessl`。目标站点为 https://freessl.cloudfn.cn；本记录不表示该站点已上线。
 
 ## 已完成的实现
 
@@ -39,12 +39,12 @@
 
 ## 上线前必须补齐与实测
 
-1. 准备实际 SMTP 主机／端口／账号／密码文件、发件邮箱、发件域名 SPF／DKIM／DMARC、维护与管理员邮箱；检查外部邮箱收到 OTP 及所有通知。
+1. 实际 SMTP／管理员邮箱的 STARTTLS、认证、OTP 投递与真实登录已通过，部署者已确认收到失败通知；签发成功通知已提交 SMTP。仍需检查其投递，以及实际续期／临期通知。发件使用 iCloud 邮箱，不声称已验证自有发件域名 SPF／DKIM／DMARC。
 2. 分别准备 DNSPod、阿里云和 Cloudflare 的专用测试区域、最小权限凭据。使用独立 staging 数据卷，执行根域名、子域名、通配符、同记录并发、混合平台签发；核对实际 TXT 创建和清理。
 3. 在真实 DNS／ACME staging 中验证错误密钥、云端授权撤销、传播超时、CAA、429／Retry-After、API 故障及中断后的清理。已有本地模拟测试不能替代这些步骤。
 4. 准备并分开保存主密钥、数据库备份和监控令牌，指定独立备份位置；使用实际卷执行恢复演练，接入运维告警与接收人。
 5. CI 构建及镜像隔离验收已完成，生产配置仍待启用。已清理本次开发产生的 Go 构建缓存，镜像加载后磁盘可用约 3.3 GiB；未清理现网镜像或数据卷。正式运行后需持续监控磁盘与备份余量。
-6. 添加 `freessl.cloudfn.cn` DNS 解析，确认 Caddy 的实际私网地址，将提供的路由加入现有配置；本站 HTTPS 由 Caddy 负责。
+6. `freessl.cloudfn.cn` DNS 解析已添加；Caddy 私网地址已核对。仍需将候选路由加入现有配置；本站 HTTPS 由 Caddy 负责。
 7. 新建 production 数据卷，切换正式 CA 后完成至少一张真实证书签发。以 OpenSSL 或系统 X.509 工具验证信任链、SAN、有效期、私钥公钥匹配，再测试真实文件安装与续期提醒。
 8. 先开放小规模试用，记录签发耗时、队列、内存、邮件投递、磁盘增长与失败原因；完成带账户的原官网／控制台／云函数回归，再扩大至容量目标。
 
@@ -56,7 +56,7 @@
 - 已推送 GitHub，修复浏览器环境后，[完整 CI](https://github.com/xujiehui/cloudfn/actions/runs/49536696513) 及镜像发布成功。公开的预发布只包含镜像与摘要，不含实际部署配置或秘密。
 - 现网 Compose 和 Caddy 配置已备份到 `/opt/cloudfn/deployment-backups/before-freessl-20261215/`。候选配置仅增加 FreeSSL 服务和数据卷；逐项核对现有服务、卷及网络保持一致，Caddy 候选配置解析成功，尚未重载。当前候选目录为 `/opt/cloudfn/freessl-releases/1ff25fcac7f1/`，镜像固定到完整提交 SHA。
 - `/etc/cloudfn/freessl/` 已准备互相独立的生产／staging 主密钥、单独监控令牌及不完整的 `runtime.env.pending`，均保存在私有目录中，未加入镜像或源码仓库。
-- 运行中的官网、控制台及 Caddy 容器仍健康；最新只读检查官网入口 HTTP 200、控制台入口 HTTP 303 跳转登录。现网 Compose／Caddy 内容与部署前备份 SHA-256 完全一致。`freessl.cloudfn.cn` 尚无 DNS 解析，尚未创建 FreeSSL 生产容器或数据卷。
+- 当日运行中的官网、控制台及 Caddy 容器健康；只读检查官网入口 HTTP 200、控制台入口 HTTP 303 跳转登录。现网 Compose／Caddy 内容与部署前备份 SHA-256 完全一致。当日 `freessl.cloudfn.cn` 尚无 DNS 解析；后续已添加，见 2026-12-16 记录。尚未创建 FreeSSL 生产容器或数据卷。
 - 仍待实际 SMTP／管理员与联系邮箱、域名 DNS 操作权限、三家测试域名及凭据、独立备份位置。候选配置和主密钥准备完成不代表公开服务已经可用。
 
 ## 继续上线所需配置
@@ -65,10 +65,10 @@
 
 | 配置 | 待提供内容 |
 | --- | --- |
-| 邮件 | SMTP 主机、端口、用户名、实际发件地址与域名验证；密码文件 `/etc/cloudfn/freessl/smtp-password`（0600、UID 65532 可读） |
-| 维护身份 | `FREESSL_CONTACT_EMAIL`、`FREESSL_ADMIN_EMAILS`，以及服务条款所需的真实主办者／联系资料 |
+| 邮件 | SMTP 与密码文件已填写；587 STARTTLS、真实 OTP 登录与失败通知投递已通过，更多通知场景待验收 |
+| 维护身份 | 联系／管理员邮箱已填写并按部署者更换；服务条款所需的真实主办者名称仍待填写 |
 | 站点 DNS | 已由部署者添加，2026-12-16 核验 `freessl.cloudfn.cn` A 记录为 `124.221.10.208`；无需另提供站点 DNS 写入凭据 |
-| 三平台验收 | DNSPod 的实际 API 创建／查询／清理及 TXT 传播测试已通过，真实 ACME 签发尚待验收；阿里云 DNS、Cloudflare 仍需各自的测试区域与限定权限凭据 |
+| 三平台验收 | DNSPod 的真实 API、TXT 传播清理、ACME staging 根域名＋通配符 RSA-2048 签发已通过；下载／私钥匹配等待近期邮箱复验，生产签发待验收；阿里云 DNS、Cloudflare 仍需各自的测试区域与限定权限凭据 |
 | 备份／告警 | 独立数据库备份目的地、与数据库分开存放 keyring 的位置，以及运维通知接收渠道 |
 
 补齐后使用独立 staging 卷验收真实 SMTP 和三平台 DNS／ACME，再启用全新 production 卷、DNS 和 Caddy 路由，完成真实生产证书及原站点回归。`runtime.env.pending` 不能直接作为可用生产配置。
@@ -82,4 +82,15 @@
 - 私有实测摘要保存在 `/opt/cloudfn/freessl-validation/latest-dnspod-authorization.json`；临时 TXT 测试脚本含写前记录与准确名称／内容清理，仅在前置查询通过后执行写入。
 
 - **策略修正后实测通过**：`DescribeDomainList`、`DescribeRecordList`、`CreateRecord`、`DeleteRecord` 四个接口全部成功；随机测试 TXT 在两个权威 NS 和本机递归解析器均可查询，随后仅删除本次创建的记录。DNSPod API 和两个权威 NS 均确认该测试记录已不存在。
-- 本次没有申请 ACME 证书，也未验证实际邮件投递，不能计为完整签发或上线验收通过。当前 SMTP 主机、发件地址、联系／管理员邮箱及 SMTP 密码仍未填写，需先补齐邮件配置再进行网站登录和真实签发验证。
+- 上述独立 DNS API 测试本身未申请 ACME 证书、未发送邮件。后续使用真实应用进行的邮件和签发验收见下节。
+
+## 真实邮件与 ACME staging（2026-12-16）
+
+- 部署者已补齐 SMTP／发件与管理员邮箱，并完成真实邮箱验证码登录；未直接写入用户、会话或修改近期验证时间。iCloud SMTP 的 465 端口连接超时，实测 587 STARTTLS、服务端证书验证、AUTH PLAIN 与发件人接受通过，配置改为 587。密码只从私有文件读取。
+- 实际 CI 镜像通过独立 `cloudfn-freessl-staging` 容器、`cloudfn-freessl-staging-data` 卷和 staging keyring 运行；仅监听 `127.0.0.1:8191`。使用真实 SMTP、DNSPod 和 Let's Encrypt staging，没有公开路由或测试邮件箱入口。该实例不是生产服务。
+- 应用的 DNS 授权验证任务 `be9e076b4c0aa1c8c7d241031b6c59e3` 成功，凭据经 API 保存并加密。
+- 首次任务 `2733cc3b27f7300ec4b91a85940302bf` 的域名包含根域名、通配符及已被通配符覆盖的一级子域名。DNS 写入证明通过，但 CA 拒绝订单；失败通知已由部署者确认收到。使用同一 staging 账户仅重现下单参数后，CA 返回 HTTP 400／`urn:ietf:params:acme:error:malformed`，确认原因是通配符冗余覆盖；该诊断没有写入 DNS 或完成验证。所有记录已清理。
+- 移除冗余子域名后，任务 `f518098b484d438d60afc708732aaac7` 成功签发 `cloudfn.cn`／`*.cloudfn.cn` RSA-2048 staging 证书，版本为 `5abf126d22852fe0c3c4d7689ef4d27d`。三条 DNS 日志均已清理，签发成功通知已提交 SMTP。尚不能计为生产 CA 证书或系统信任链验证通过。
+- 补充申请前域名集合校验：拒绝通配符及其已覆盖的具体子域名组合；允许根域名＋通配符、深层子域名、不同区域和嵌套通配符。无效请求不创建任务或扣除配额；旧任务在联系 DNS／CA 前也执行同一校验。CA 参数拒绝显示明确且脱敏的提示。
+- 服务器私有证据保存在 `/opt/cloudfn/freessl-validation/`：SMTP 预检、staging 实例、下单诊断与客户端状态；不将凭据、验证码、cookie、私钥或主密钥加入 Git。下载要求 10 分钟内的邮箱复验，当前正在等待该复验。
+- 独立备份位置、实际主办者和告警接收渠道仍未填写，阿里云／Cloudflare 测试配置仍未填写。生产容器、数据卷和公开 Caddy 路由尚未启用。

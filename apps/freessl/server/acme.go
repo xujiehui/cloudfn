@@ -289,6 +289,8 @@ func safeIssueError(err error) *IssueError {
 			return &IssueError{Code: "caa_denied", Message: "域名 CAA 记录不允许 Let's Encrypt 签发，请调整 CAA"}
 		case strings.HasSuffix(p.Type, ":unauthorized"):
 			return &IssueError{Code: "validation_failed", Message: "CA 未能验证域名，请检查 DNS 解析和授权"}
+		case strings.HasSuffix(p.Type, ":malformed") || strings.HasSuffix(p.Type, ":rejectedIdentifier"):
+			return &IssueError{Code: "ca_order_rejected", Message: "CA 拒绝了申请参数，请检查域名组合是否重复覆盖或含有不受支持的域名"}
 		case p.HTTPStatus >= 500:
 			return &IssueError{Code: "ca_unavailable", Message: "CA 暂时不可用，将自动重试", Retry: true}
 		}

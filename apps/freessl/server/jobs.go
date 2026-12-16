@@ -324,6 +324,10 @@ func (a *App) perform(ctx context.Context, j Job) error {
 	if j.Kind == "revoke" {
 		return a.revokeCertificate(ctx, j, c)
 	}
+	// Also reject legacy requests accepted before the API gained this check.
+	if err = validateDomainSet(c.Domains); err != nil {
+		return err
+	}
 	tx, err := a.db.Begin()
 	if err != nil {
 		return err
