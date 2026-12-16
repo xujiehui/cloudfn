@@ -9,6 +9,7 @@ require (
 	github.com/go-acme/lego/v5 v5.10.3
 	github.com/go-acme/tencentclouddnspod v1.3.131
 	github.com/go-jose/go-jose/v4 v4.1.9
+	github.com/miekg/dns v1.1.74
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.213
 	golang.org/x/net v0.65.0
 	modernc.org/sqlite v1.41.0
@@ -26,7 +27,6 @@ require (
 	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/json-iterator/go v1.1.13-0.20220915233716-71ac16282d12 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/miekg/dns v1.1.74 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee // indirect
 	github.com/ncruces/go-strftime v0.1.9 // indirect

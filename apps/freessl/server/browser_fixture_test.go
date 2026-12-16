@@ -19,6 +19,7 @@ func TestBrowserFixture(t *testing.T) {
 		t.Skip("opt-in local browser fixture")
 	}
 	a, mail, dns, _ := testApp(t)
+	configureTestDelegation(t, a, dns)
 	listener, err := net.Listen("tcp", "127.0.0.1:18090")
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +50,18 @@ func TestBrowserFixture(t *testing.T) {
 		dns.mu.Lock()
 		for _, record := range records {
 			dns.records[record.Name] = append(dns.records[record.Name], record.Value)
+		}
+		dns.mu.Unlock()
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /_fixture/cname-records", func(w http.ResponseWriter, r *http.Request) {
+		var entries []DNSDelegation
+		if !decode(w, r, &entries) {
+			return
+		}
+		dns.mu.Lock()
+		for _, d := range entries {
+			dns.cnames[d.Name] = d.Target
 		}
 		dns.mu.Unlock()
 		writeJSON(w, 200, map[string]bool{"ok": true})

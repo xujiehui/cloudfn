@@ -160,7 +160,7 @@ func (i *ACMEIssuer) Issue(ctx context.Context, j Job, c Certificate, creds map[
 	if err != nil {
 		return Material{}, err
 	}
-	router, err := i.app.newRouter(j, c.Bindings, creds)
+	router, err := i.app.challengeRouter(j, c, creds)
 	if err != nil {
 		return Material{}, err
 	}

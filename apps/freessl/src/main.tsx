@@ -33,6 +33,7 @@ import {
   Certificate,
   Config,
   Credential,
+  DNSDelegation,
   date,
   Job,
   ManualDNS,
@@ -46,6 +47,7 @@ type View =
   | "home"
   | "certificates"
   | "credentials"
+  | "delegations"
   | "apply"
   | "guide"
   | "privacy"
@@ -54,7 +56,7 @@ type View =
 const stateLabels: Record<string, string> = {
   issued: "已签发",
   pending: "等待签发",
-  waiting_dns: "等待添加 TXT",
+  waiting_dns: "等待 DNS 配置",
   failed: "需要处理",
   revoked: "已吊销",
   queued: "等待处理",
@@ -114,7 +116,10 @@ function Modal({
 }
 function App() {
   const [view, setView] = useState<View>("home");
-  const [manualEntry, setManualEntry] = useState(false);
+  const [entryMethod, setEntryMethod] = useState<
+    "dns_api" | "manual_dns" | "cname"
+  >();
+  const [delegations, setDelegations] = useState<DNSDelegation[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
   const [credentials, setCredentials] = useState<Credential[]>([]);
@@ -151,11 +156,13 @@ function App() {
     setNotice(error instanceof Error ? error.message : "请求失败，请重试");
   }, []);
   const refresh = useCallback(async () => {
-    const [ds, cs, js] = await Promise.all([
+    const [ds, cs, js, cnames] = await Promise.all([
       api<Credential[]>("/api/dns-credentials"),
       api<Certificate[]>("/api/certificates"),
       api<Job[]>("/api/jobs"),
+      api<DNSDelegation[]>("/api/dns-delegations"),
     ]);
+    setDelegations(cnames);
     setCredentials(ds);
     setCertificates(cs);
     setJobs(js);
@@ -203,7 +210,9 @@ function App() {
   }
   function navigate(next: View) {
     if (
-      ["apply", "certificates", "credentials", "admin"].includes(next) &&
+      ["apply", "certificates", "credentials", "delegations", "admin"].includes(
+        next,
+      ) &&
       !user
     )
       setAuth(true);
@@ -283,6 +292,7 @@ function App() {
     "apply",
     "certificates",
     "credentials",
+    "delegations",
     "admin",
   ].includes(view);
   const latest = selected?.versions.find(
@@ -336,6 +346,7 @@ function App() {
                       setUser(null);
                       setCertificates([]);
                       setCredentials([]);
+                      setDelegations([]);
                       setJobs([]);
                       setSelected(null);
                       setView("home");
@@ -415,13 +426,26 @@ function App() {
                   <button
                     className="text-button"
                     onClick={() => {
-                      setManualEntry(true);
+                      setEntryMethod("manual_dns");
                       navigate("apply");
                     }}
                   >
                     手动 DNS 验证 <ArrowRight size={14} />
                   </button>
                 </p>
+                {config?.cnameDelegationAvailable && (
+                  <p className="fine-print">
+                    <button
+                      className="text-button"
+                      onClick={() => {
+                        setEntryMethod("cname");
+                        navigate("apply");
+                      }}
+                    >
+                      CNAME 委托 · 免密钥自动续期 <ArrowRight size={14} />
+                    </button>
+                  </p>
+                )}
                 <div className="hero-checks">
                   <span>
                     <Check size={15} /> 支持通配符
@@ -599,10 +623,12 @@ function App() {
                   </p>
                 </details>
                 <details>
-                  <summary>为什么需要 DNS API 授权？</summary>
+                  <summary>可以不提供 DNS API 密钥吗？</summary>
                   <p>
-                    CA 需要验证你对域名的控制权。平台使用限定权限的 DNS API
-                    凭据添加 TXT 验证记录，并在验证后清理。不要提供主账号密码。
+                    可以。选择 CNAME
+                    委托，添加一次解析即可自动签发和续期；也可以选择手动
+                    TXT，在每次签发时自行添加记录。API 授权适合希望直接管理原
+                    DNS 区域的用户。
                   </p>
                 </details>
                 <details>
@@ -649,6 +675,12 @@ function App() {
                 onClick={() => navigate("credentials")}
               >
                 <KeyRound size={18} /> DNS 授权
+              </button>
+              <button
+                className={view === "delegations" ? "selected" : ""}
+                onClick={() => navigate("delegations")}
+              >
+                <Globe2 size={18} /> CNAME 委托
               </button>
               <button
                 className={view === "apply" ? "selected" : ""}
@@ -874,18 +906,75 @@ function App() {
                   <JobList jobs={jobs.filter((j) => j.kind === "validate")} />
                 </>
               )}
+              {view === "delegations" && (
+                <>
+                  <div className="page-heading">
+                    <div>
+                      <div className="eyebrow">CNAME DELEGATION</div>
+                      <h1>CNAME 委托</h1>
+                      <p>添加一次解析，由平台自动签发与续期。</p>
+                    </div>
+                  </div>
+                  <DelegationManager
+                    entries={delegations}
+                    available={!!config?.cnameDelegationAvailable}
+                    busy={busy}
+                    report={report}
+                    create={(domain) =>
+                      act(async () => {
+                        await api("/api/dns-delegations", "POST", { domain });
+                        await refresh();
+                        setNotice(
+                          "请在 DNS 控制台添加生成的 CNAME，再测试委托。",
+                        );
+                      })
+                    }
+                    test={(id) =>
+                      act(async () => {
+                        await api(
+                          `/api/dns-delegations/${id}/test`,
+                          "POST",
+                          {},
+                          crypto.randomUUID(),
+                        );
+                        await refresh();
+                        setNotice("CNAME 与 TXT 校验任务已提交。");
+                      })
+                    }
+                    revoke={(id) =>
+                      act(async () => {
+                        if (
+                          !window.confirm(
+                            "撤销后，使用此委托的证书将停止自动续期。确认撤销？",
+                          )
+                        )
+                          return;
+                        await api(`/api/dns-delegations/${id}`, "DELETE", {});
+                        await refresh();
+                        setNotice(
+                          "委托已撤销，请在 DNS 控制台移除对应 CNAME。",
+                        );
+                      })
+                    }
+                  />
+                  <JobList
+                    jobs={jobs.filter((j) => j.kind === "validate_delegation")}
+                  />
+                </>
+              )}
               {view === "apply" && (
                 <>
                   <div className="page-heading">
                     <div>
                       <div className="eyebrow">A NEW CERTIFICATE</div>
                       <h1>申请免费证书</h1>
-                      <p>选择自动 DNS 授权，或自行添加 TXT 完成验证。</p>
+                      <p>选择 CNAME 委托、API 授权，或手动 TXT 验证。</p>
                     </div>
                   </div>
                   <CertificateForm
                     initialDomain={domain}
-                    initialMethod={manualEntry ? "manual_dns" : undefined}
+                    initialMethod={entryMethod}
+                    cnameAvailable={!!config?.cnameDelegationAvailable}
                     credentials={activeCredentials}
                     busy={busy}
                     submit={(input, requestKey) =>
@@ -899,14 +988,16 @@ function App() {
                         setDomain("");
                         await refresh();
                         navigate("certificates");
-                        if (input.validationMethod === "manual_dns") {
+                        if (input.validationMethod !== "dns_api") {
                           setSelected(
                             await api<Certificate>(
                               `/api/certificates/${result.id}`,
                             ),
                           );
                           setNotice(
-                            "申请已提交，正在生成需要手动添加的 TXT 记录。",
+                            input.validationMethod === "cname"
+                              ? "请添加详情中的 CNAME，完成后即可自动签发与续期。"
+                              : "申请已提交，正在生成需要手动添加的 TXT 记录。",
                           );
                         } else
                           setNotice("申请已提交，后台将验证域名并签发证书。");
@@ -1044,7 +1135,10 @@ function App() {
                 <p>
                   本站托管并可解密 DNS 凭据、证书私钥及 ACME
                   账户密钥，以提供自动签发和证书下载。请仅提供限定区域的最小权限凭据。你可以在
-                  DNS 平台撤销授权，并在本站停用对应凭据。
+                  DNS 平台撤销授权，并在本站停用对应凭据。使用 CNAME
+                  委托时无需提供用户 DNS
+                  密钥，平台保存域名、专属委托目标和验证状态；可移除 CNAME
+                  并在本站撤销委托。
                 </p>
                 <h2>数据与账户</h2>
                 <p>
@@ -1065,6 +1159,14 @@ function App() {
                     订户协议和政策
                   </a>
                   ，并授权本站代为操作必要的 ACME 账户及 DNS 验证。
+                </p>
+                <h2>CNAME 委托授权</h2>
+                <p>
+                  添加平台指定的 CNAME
+                  并提交验证，表示授权平台通过该记录为对应域名签发与自动续期证书。平台只在自己的验证区维护临时
+                  TXT。移除 CNAME
+                  生效后或在平台撤销委托，可停止后续签发；已签发证书不会因此自动失效，如需使其失效请另行吊销。平台不要求提交用户
+                  DNS API 密钥。
                 </p>
                 <h2>申请与安装责任</h2>
                 <p>
@@ -1255,6 +1357,35 @@ function App() {
           {selected.error && (
             <div className="info-note error-text">{selected.error}</div>
           )}
+          {selected.validationMethod === "cname" && (
+            <section className="manual-dns-panel" aria-label="CNAME 委托验证">
+              <h3>CNAME 委托验证</h3>
+              <CNAMERecords entries={selected.delegations} report={report} />
+              {selected.status === "waiting_dns" && (
+                <button
+                  className="button full"
+                  disabled={busy}
+                  onClick={() =>
+                    act(async () => {
+                      await api(
+                        `/api/certificates/${selected.id}/cname-delegations/check`,
+                        "POST",
+                        {},
+                      );
+                      await refresh();
+                      setNotice("已安排检查 CNAME 委托，解析生效后继续签发。");
+                    })
+                  }
+                >
+                  检查 CNAME 并继续签发 <Busy active={busy} />
+                </button>
+              )}
+              <p className="field-help">
+                请持续保留 CNAME 以支持自动续期。移除解析生效后或在“CNAME
+                委托”页面撤销后，平台将停止使用该委托签发。续期后仍需下载安装新证书。
+              </p>
+            </section>
+          )}
           {selected.validationMethod === "manual_dns" && (
             <ManualDNSPanel
               certificate={selected}
@@ -1425,6 +1556,7 @@ function JobList({ jobs }: { jobs: Job[] }) {
                     reissue: "重新签发",
                     revoke: "证书吊销",
                     validate: "DNS 授权测试",
+                    validate_delegation: "CNAME 委托测试",
                   }[j.kind] || j.kind}
                 </strong>
                 <span>
@@ -1553,6 +1685,147 @@ function CredentialForm({
         </button>
       </form>
     </Modal>
+  );
+}
+function CNAMERecords({
+  entries,
+  report,
+}: {
+  entries: DNSDelegation[];
+  report: (error: unknown) => void;
+}) {
+  const [copied, setCopied] = useState("");
+  async function copy(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value.replace(/\.$/, ""));
+      setCopied(label);
+    } catch {
+      report(new Error("复制失败，请手动选择并复制记录内容。"));
+    }
+  }
+  return (
+    <div className="cname-records">
+      <p>
+        在 DNS 控制台添加以下
+        CNAME。若控制台自动补全域名后缀，请填写对应的相对主机名。CNAME
+        不能与同名 TXT 或其他记录共存；Cloudflare 请选择“仅 DNS”。
+      </p>
+      {entries.map((d, i) => (
+        <article className="manual-txt-record cname-record" key={d.id}>
+          <div className="credential-top">
+            <strong>{d.domain}</strong>
+            <Badge status={d.disabled ? "disabled" : d.status} />
+          </div>
+          <dl>
+            <dt>记录类型</dt>
+            <dd>CNAME</dd>
+            <dt>记录名称</dt>
+            <dd>
+              <code>{d.name.replace(/\.$/, "")}</code>
+              <button
+                className="text-button"
+                type="button"
+                aria-label={`复制 CNAME 名称 ${i + 1}`}
+                onClick={() => copy(d.name, `名称 ${i + 1}`)}
+              >
+                复制
+              </button>
+            </dd>
+            <dt>记录目标</dt>
+            <dd>
+              <code>{d.target.replace(/\.$/, "")}</code>
+              <button
+                className="text-button"
+                type="button"
+                aria-label={`复制 CNAME 目标 ${i + 1}`}
+                onClick={() => copy(d.target, `目标 ${i + 1}`)}
+              >
+                复制
+              </button>
+            </dd>
+          </dl>
+          {d.error && <p className="error-text">{d.error}</p>}
+        </article>
+      ))}
+      {copied && (
+        <p className="field-help" role="status">
+          已复制{copied}
+        </p>
+      )}
+    </div>
+  );
+}
+function DelegationManager({
+  entries,
+  available,
+  busy,
+  report,
+  create,
+  test,
+  revoke,
+}: {
+  entries: DNSDelegation[];
+  available: boolean;
+  busy: boolean;
+  report: (error: unknown) => void;
+  create: (domain: string) => Promise<void>;
+  test: (id: string) => Promise<void>;
+  revoke: (id: string) => Promise<void>;
+}) {
+  const [domain, setDomain] = useState("");
+  return (
+    <>
+      <div className="info-note">
+        委托仅允许平台完成证书 DNS 验证。请持续保留
+        CNAME；平台会按证书实际有效期自动安排续期，完成后仍需你下载安装。
+      </div>
+      {available ? (
+        <form
+          className="panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create(domain);
+          }}
+        >
+          <label>
+            委托域名
+            <input
+              required
+              value={domain}
+              onChange={(e) => setDomain(e.target.value)}
+              placeholder="example.com 或 *.example.com"
+            />
+          </label>
+          <button className="button" disabled={busy} type="submit">
+            生成 CNAME 委托
+          </button>
+        </form>
+      ) : (
+        <p className="subtle">平台验证区尚未配置，CNAME 委托暂未开放。</p>
+      )}
+      {entries.map((d) => (
+        <section className="panel" key={d.id}>
+          <CNAMERecords entries={[d]} report={report} />
+          {!d.disabled && (
+            <div className="card-actions">
+              <button
+                disabled={busy || !available}
+                onClick={() => void test(d.id)}
+              >
+                测试委托
+              </button>
+              <button
+                className="danger-text"
+                disabled={busy}
+                onClick={() => void revoke(d.id)}
+              >
+                撤销委托
+              </button>
+            </div>
+          )}
+        </section>
+      ))}
+    </>
   );
 }
 function ManualDNSPanel({
@@ -1715,17 +1988,19 @@ function ManualDNSPanel({
 function CertificateForm({
   initialDomain,
   initialMethod,
+  cnameAvailable,
   credentials,
   busy,
   submit,
 }: {
   initialDomain: string;
-  initialMethod?: "dns_api" | "manual_dns";
+  initialMethod?: "dns_api" | "manual_dns" | "cname";
+  cnameAvailable: boolean;
   credentials: Credential[];
   busy: boolean;
   submit: (
     input: {
-      validationMethod: "dns_api" | "manual_dns";
+      validationMethod: "dns_api" | "manual_dns" | "cname";
       name: string;
       keyType: string;
       autoRenew: boolean;
@@ -1736,8 +2011,15 @@ function CertificateForm({
 }) {
   const [name, setName] = useState("");
   const [validationMethod, setValidationMethod] = useState<
-    "dns_api" | "manual_dns"
-  >(initialMethod || (credentials.length ? "dns_api" : "manual_dns"));
+    "dns_api" | "manual_dns" | "cname"
+  >(
+    initialMethod ||
+      (credentials.length
+        ? "dns_api"
+        : cnameAvailable
+          ? "cname"
+          : "manual_dns"),
+  );
   const [text, setText] = useState(initialDomain);
   const [keyType, setKeyType] = useState("rsa2048");
   const [autoRenew, setAutoRenew] = useState(true);
@@ -1774,11 +2056,11 @@ function CertificateForm({
           validationMethod,
           name,
           keyType,
-          autoRenew: validationMethod === "dns_api" && autoRenew,
+          autoRenew: validationMethod !== "manual_dns" && autoRenew,
           bindings: domains.map((domain) => ({
             domain,
             credentialId:
-              validationMethod === "manual_dns" ? "" : selected(domain),
+              validationMethod !== "dns_api" ? "" : selected(domain),
           })),
         };
         const payload = JSON.stringify(input);
@@ -1822,7 +2104,7 @@ function CertificateForm({
         <span>02</span>
         <div>
           <h2>选择 DNS 验证方式</h2>
-          <p>可以授权平台自动添加解析，也可以手动添加 TXT 记录。</p>
+          <p>CNAME 委托无需提供密钥，添加一次解析即可自动续期。</p>
         </div>
       </div>
       <label>
@@ -1830,14 +2112,25 @@ function CertificateForm({
         <select
           value={validationMethod}
           onChange={(e) =>
-            setValidationMethod(e.target.value as "dns_api" | "manual_dns")
+            setValidationMethod(
+              e.target.value as "dns_api" | "manual_dns" | "cname",
+            )
           }
         >
+          <option value="cname" disabled={!cnameAvailable}>
+            CNAME 委托 · 免密钥自动续期{!cnameAvailable ? "（暂未开放）" : ""}
+          </option>
           <option value="dns_api">自动 DNS 授权 · 支持自动续期</option>
           <option value="manual_dns">手动 DNS 验证 · 自行添加 TXT</option>
         </select>
       </label>
-      {validationMethod === "manual_dns" ? (
+      {validationMethod === "cname" ? (
+        <div className="info-note">
+          提交后为每个域名生成专属 CNAME。你在 DNS
+          控制台添加一次并保持解析，平台即获得持续签发和自动续期的授权；移除
+          CNAME 或在平台撤销可停止后续签发。签发与续期后需自行下载安装。
+        </div>
+      ) : validationMethod === "manual_dns" ? (
         <div className="info-note">
           无需 DNS API 密钥。提交后将显示 TXT 记录，添加解析后点击“检查 TXT
           并继续签发”。到期前需要重新申请并添加新的 TXT，平台会发送临期提醒。
@@ -1878,7 +2171,7 @@ function CertificateForm({
           <option value="ec256">ECDSA P-256 · 更小的密钥</option>
         </select>
       </label>
-      {validationMethod === "dns_api" && (
+      {validationMethod !== "manual_dns" && (
         <label className="check-label">
           <input
             type="checkbox"
@@ -1903,14 +2196,17 @@ function CertificateForm({
         type="submit"
         disabled={
           busy ||
+          (validationMethod === "cname" && !cnameAvailable) ||
           domains.length === 0 ||
           domains.length > 10 ||
           (validationMethod === "dns_api" && domains.some((d) => !selected(d)))
         }
       >
-        {validationMethod === "manual_dns"
-          ? "获取 TXT 验证记录"
-          : "提交并自动签发"}{" "}
+        {validationMethod === "cname"
+          ? "获取 CNAME 委托记录"
+          : validationMethod === "manual_dns"
+            ? "获取 TXT 验证记录"
+            : "提交并自动签发"}{" "}
         <Busy active={busy} />
       </button>
       <p className="fine-print">
@@ -1925,6 +2221,21 @@ function Guide() {
       <div className="eyebrow">GET STARTED</div>
       <h1>让你的域名，安全连接。</h1>
       <p className="lead">从 DNS 授权，到证书安装，一步一步来。</p>
+      <article className="panel">
+        <h2>免密钥自动续期：CNAME 委托</h2>
+        <p>
+          申请时选择 CNAME 委托，将页面显示的完整记录名称和目标添加到 DNS
+          控制台，类型为
+          CNAME。根域名和对应通配符共用一条委托；其他子域名各有独立记录。支持添加
+          CNAME 的 DNS 平台均可使用，无需提供用户 API 密钥。
+        </p>
+        <p>
+          CNAME 不能与同名 TXT 或其他记录共存，Cloudflare 请选择“仅
+          DNS”。确认解析后点击检查继续签发，并持续保留 CNAME
+          供平台自动续期。移除 CNAME
+          或在平台撤销委托后停止后续签发，已经下载的证书仍需按需吊销。续期完成后请下载并安装新证书与私钥。
+        </p>
+      </article>
       <article className="panel">
         <h2>1. 创建限定权限的 DNS 凭据</h2>
         <p>

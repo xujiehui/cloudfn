@@ -58,6 +58,7 @@ func (m *memoryMail) latest(to string) string {
 type fakeDNS struct {
 	mu       sync.Mutex
 	records  map[string][]string
+	cnames   map[string]string
 	deny     bool
 	presents int
 	cleanups int
@@ -96,6 +97,13 @@ func (d *fakeDNS) CleanUp(ctx context.Context, domain, token, keyAuth string) er
 func (d *fakeDNS) lookup(_ context.Context, name string) ([]string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	for i := 0; i < 8; i++ {
+		target := d.cnames[name]
+		if target == "" {
+			break
+		}
+		name = target
+	}
 	return append([]string{}, d.records[name]...), nil
 }
 
@@ -115,7 +123,7 @@ func (f *fakeIssuer) Issue(ctx context.Context, j Job, c Certificate, creds map[
 	if f.fail != nil {
 		return Material{}, f.fail
 	}
-	router, e := f.app.newRouter(j, c.Bindings, creds)
+	router, e := f.app.challengeRouter(j, c, creds)
 	if e != nil {
 		return Material{}, e
 	}

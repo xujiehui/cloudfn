@@ -1,0 +1,9 @@
+{
+  "provider": "dnspod",
+  "zone": "example.com",
+  "delegationZone": "acme.example.com",
+  "secrets": {
+    "secretId": "",
+    "secretKey": ""
+  }
+}

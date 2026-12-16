@@ -175,7 +175,7 @@ def run_manual(browser, width):
     page.reload()
     page.locator("nav").get_by_role("button", name="证书管理").click()
     row = page.locator(".certificate-row").filter(has_text=name)
-    expect(row.get_by_text("等待添加 TXT", exact=True)).to_be_visible(timeout=20000)
+    expect(row.get_by_text("等待 DNS 配置", exact=True)).to_be_visible(timeout=20000)
     row.click()
     dialog = page.get_by_role("dialog")
     expect(dialog.locator(".manual-txt-record").first).to_be_visible()
@@ -206,6 +206,82 @@ def run_manual(browser, width):
             "missingTXTWaits": True, "copyAndDownload": True, "passed": True}
 
 
+def run_cname(browser, width):
+    context = browser.new_context(viewport={"width": width, "height": 950}, accept_downloads=True,
+                                  permissions=["clipboard-read", "clipboard-write"])
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    email = f"cname-{width}@example.com"
+    page.goto(origin)
+    page.get_by_role("button", name="CNAME 委托 · 免密钥自动续期", exact=True).click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("邮箱地址").fill(email)
+    dialog.get_by_role("button", name="发送验证码", exact=True).click()
+    expect(dialog.get_by_label("8 位验证码")).to_be_visible()
+    code = context.request.get(origin + "/_fixture/mailbox", params={"email": email}).json()["code"]
+    dialog.get_by_label("8 位验证码").fill(code)
+    dialog.get_by_role("button", name="验证并登录").click()
+    expect(dialog).not_to_be_visible()
+    expect(page.get_by_role("combobox", name="验证方式", exact=True)).to_have_value("cname")
+    assert context.request.get(origin + "/api/dns-credentials").json() == []
+    name = f"CNAME 验收 {width}"
+    page.get_by_label("证书名称").fill(name)
+    page.get_by_label("需要保护的域名").fill("example.com\n*.example.com")
+    page.get_by_role("checkbox").last.check()
+    page.get_by_role("button", name="获取 CNAME 委托记录").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_role("heading", name="CNAME 委托验证", exact=True)).to_be_visible()
+    expect(dialog.get_by_role("button", name="检查 CNAME 并继续签发")).to_be_visible(timeout=20000)
+    cert = context.request.get(origin + "/api/certificates").json()[0]
+    assert cert["validationMethod"] == "cname" and cert["autoRenew"] is True
+    assert not cert["bindings"] and len(cert["delegations"]) == 1
+    entries = cert["delegations"]
+    dialog.get_by_role("button", name="复制 CNAME 目标 1", exact=True).click()
+    assert page.evaluate("navigator.clipboard.readText()") == entries[0]["target"].rstrip(".")
+    dialog.get_by_role("button", name="检查 CNAME 并继续签发").click()
+    expect(dialog.get_by_text("未检测到本账户指定的 CNAME", exact=False).first).to_be_visible(timeout=20000)
+    no_overflow(page)
+    page.screenshot(path=str(output / f"cname-records-{width}.png"), full_page=True)
+    page.reload()
+    page.locator("nav").get_by_role("button", name="证书管理").click()
+    page.locator(".certificate-row").filter(has_text=name).click()
+    dialog = page.get_by_role("dialog")
+    cert2 = context.request.get(origin + f"/api/certificates/{cert['id']}").json()
+    assert cert2["delegations"][0]["target"] == entries[0]["target"]
+    assert context.request.post(origin + "/_fixture/cname-records", data=entries).ok
+    dialog.get_by_role("button", name="检查 CNAME 并继续签发").click()
+    expect(dialog.get_by_text("已签发", exact=True)).to_be_visible(timeout=20000)
+    expect(dialog.get_by_role("checkbox")).to_be_checked()
+    with page.expect_download() as download:
+        dialog.get_by_role("button", name="下载 ZIP").click()
+    target = output / f"cname-bundle-{width}.zip"
+    download.value.save_as(target)
+    with ZipFile(target) as bundle:
+        assert b"PRIVATE KEY" in bundle.read("privkey.pem")
+    dialog.get_by_role("button", name="重新签发", exact=True).click()
+    expect(dialog.locator(".version")).to_have_count(2, timeout=20000)
+    no_overflow(page)
+    page.screenshot(path=str(output / f"cname-issued-{width}.png"), full_page=True)
+    page.keyboard.press("Escape")
+    page.locator(".sidebar").get_by_role("button", name="CNAME 委托", exact=True).click()
+    expect(page.get_by_role("heading", name="CNAME 委托", exact=True)).to_be_visible()
+    expect(page.locator(".cname-record")).to_have_count(1)
+    page.get_by_role("button", name="测试委托", exact=True).click()
+    expect(page.get_by_text("已验证", exact=True)).to_be_visible(timeout=20000)
+    page.once("dialog", lambda d: d.accept())
+    page.get_by_role("button", name="撤销委托", exact=True).click()
+    expect(page.get_by_text("已停用", exact=True)).to_be_visible(timeout=20000)
+    cert3 = context.request.get(origin + f"/api/certificates/{cert['id']}").json()
+    assert cert3["autoRenew"] is False and cert3["delegations"][0]["disabled"] is True
+    no_overflow(page)
+    page.screenshot(path=str(output / f"cname-revoked-{width}.png"), full_page=True)
+    assert not errors, errors
+    context.close()
+    return {"width": width, "flow": "cname-without-user-api-credentials", "recordsPersisted": True,
+            "unchangedCNAMEReissue": True, "revokeStopsRenewal": True, "copyAndDownload": True, "passed": True}
+
+
 with sync_playwright() as playwright:
     options = {"headless": True, "args": ["--no-sandbox"]}
     if os.environ.get("FREESSL_CHROMIUM"):
@@ -215,7 +291,7 @@ with sync_playwright() as playwright:
         options["channel"] = "chromium"
     browser = playwright.chromium.launch(**options)
     results = [run(browser, 1440, "admin@example.com"), run(browser, 390, "mobile@example.com"),
-               run_manual(browser, 1440), run_manual(browser, 390)]
+               run_manual(browser, 1440), run_manual(browser, 390), run_cname(browser, 1440), run_cname(browser, 390)]
     browser.close()
     (output / "report.json").write_text(json.dumps(results, ensure_ascii=False, indent=2))
     print(json.dumps(results, ensure_ascii=False))

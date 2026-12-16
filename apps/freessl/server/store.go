@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS notices(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REF
 CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS manual_orders(job_id TEXT PRIMARY KEY REFERENCES jobs(id),sealed BLOB NOT NULL,expires_at INTEGER NOT NULL,confirmed INTEGER NOT NULL DEFAULT 0,completed_version TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS delegations(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),domain TEXT NOT NULL,target TEXT NOT NULL UNIQUE,status TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '',disabled INTEGER NOT NULL DEFAULT 0,verified_at INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS delegations_active_domain ON delegations(user_id,domain) WHERE disabled=0;
+CREATE TABLE IF NOT EXISTS delegation_bindings(certificate_id TEXT NOT NULL REFERENCES certificates(id),delegation_id TEXT NOT NULL REFERENCES delegations(id),PRIMARY KEY(certificate_id,delegation_id));
 INSERT OR IGNORE INTO settings(key,value) VALUES('schema_version','1');
 `
 
@@ -60,9 +63,17 @@ func openDB(path string) (*sql.DB, error) {
 		_, err = db.Exec("ALTER TABLE certificates ADD COLUMN validation_method TEXT NOT NULL DEFAULT 'dns_api'")
 	}
 	if err == nil {
-		_, err = db.Exec(`DROP INDEX IF EXISTS jobs_one_active_certificate;
+		var hasDelegation int
+		err = db.QueryRow("SELECT count(*) FROM pragma_table_info('jobs') WHERE name='delegation_id'").Scan(&hasDelegation)
+		if err == nil && hasDelegation == 0 {
+			_, err = db.Exec("ALTER TABLE jobs ADD COLUMN delegation_id TEXT REFERENCES delegations(id)")
+		}
+	}
+	if err == nil {
+		_, err = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_active_delegation ON jobs(delegation_id) WHERE status IN ('queued','running');
+DROP INDEX IF EXISTS jobs_one_active_certificate;
 CREATE UNIQUE INDEX jobs_one_active_certificate ON jobs(certificate_id) WHERE status IN ('queued','running','waiting_dns');
-UPDATE settings SET value='2' WHERE key='schema_version';`)
+UPDATE settings SET value='3' WHERE key='schema_version';`)
 	}
 	if err != nil {
 		db.Close()
@@ -116,20 +127,21 @@ type Binding struct {
 	CredentialID string `json:"credentialId"`
 }
 type Certificate struct {
-	ValidationMethod string    `json:"validationMethod"`
-	ID               string    `json:"id"`
-	Name             string    `json:"name"`
-	Domains          []string  `json:"domains"`
-	KeyType          string    `json:"keyType"`
-	AutoRenew        bool      `json:"autoRenew"`
-	Status           string    `json:"status"`
-	LatestVersion    *string   `json:"latestVersion"`
-	Error            string    `json:"error"`
-	RenewAt          int64     `json:"renewAt"`
-	CreatedAt        int64     `json:"createdAt"`
-	Bindings         []Binding `json:"bindings"`
-	Versions         []Version `json:"versions"`
-	UserID           string    `json:"-"`
+	Delegations      []DNSDelegation `json:"delegations"`
+	ValidationMethod string          `json:"validationMethod"`
+	ID               string          `json:"id"`
+	Name             string          `json:"name"`
+	Domains          []string        `json:"domains"`
+	KeyType          string          `json:"keyType"`
+	AutoRenew        bool            `json:"autoRenew"`
+	Status           string          `json:"status"`
+	LatestVersion    *string         `json:"latestVersion"`
+	Error            string          `json:"error"`
+	RenewAt          int64           `json:"renewAt"`
+	CreatedAt        int64           `json:"createdAt"`
+	Bindings         []Binding       `json:"bindings"`
+	Versions         []Version       `json:"versions"`
+	UserID           string          `json:"-"`
 }
 type Version struct {
 	ID        string `json:"id"`
@@ -144,6 +156,7 @@ type Job struct {
 	UserID        string         `json:"-"`
 	CertificateID sql.NullString `json:"-"`
 	CredentialID  sql.NullString `json:"-"`
+	DelegationID  sql.NullString `json:"-"`
 	Kind          string         `json:"kind"`
 	Status        string         `json:"status"`
 	Stage         string         `json:"stage"`
@@ -169,6 +182,10 @@ func (a *App) certificate(owner, key string) (Certificate, error) {
 		return c, err
 	}
 	if err = json.Unmarshal([]byte(domains), &c.Domains); err != nil {
+		return c, err
+	}
+	c.Delegations, err = a.certificateDelegations(owner, key)
+	if err != nil {
 		return c, err
 	}
 	c.Bindings = []Binding{}

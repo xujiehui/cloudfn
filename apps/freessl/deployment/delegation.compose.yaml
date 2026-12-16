@@ -1,0 +1,8 @@
+# Optional overlay: use an operator-owned DNS validation zone.
+# Prepare a private 0600 file before enabling this overlay.
+services:
+  freessl:
+    environment:
+      FREESSL_DELEGATION_FILE: /run/secrets/delegation.json
+    volumes:
+      - /etc/cloudfn/freessl/delegation.json:/run/secrets/delegation.json:ro

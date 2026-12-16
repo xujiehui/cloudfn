@@ -6,6 +6,8 @@
 
 也支持无需 API 密钥的**手动 DNS 验证**：首页入口或申请页选择验证方式，获取 TXT 后自行添加解析，再点击检查继续签发。手动模式适用于其他支持 TXT 的公开 DNS 平台；每次续期需要重新验证，平台提供临期提醒。
 
+**CNAME 委托支持免用户 API 密钥的自动续期**：用户一次性添加 `_acme-challenge` CNAME，平台只在自有验证区维护临时 TXT。委托目标按账户与基础域名随机生成，根域名与对应通配符共用一条，其他子域名独立配置。同账户后续申请和续期复用原目标，撤销后的目标不再分配。每次签发、续期都会重新核验 CNAME 和新的 TXT 证明；续期完成后用户仍须下载并安装新证书。
+
 ## 本地运行
 
 需要 Node.js 24.24.0、pnpm 11.25.0、Go 1.26.0。工作区只使用根 pnpm 锁文件；Go 依赖由本应用的 go.mod / go.sum 固定。
@@ -57,6 +59,10 @@ SMTP 强制使用经过 CA 验证的 STARTTLS 或 465 隐式 TLS。没有日志�
 | `GET/PATCH /api/certificates/{id}` | 详情、修改 `autoRenew` |
 | `GET /api/certificates/{id}/dns-challenges` | 本人手动申请的 TXT 名称、类型、值、用途、有效期与任务状态 |
 | `POST /api/certificates/{id}/dns-challenges/check` | 使用同一持久订单排队检查 TXT，成功后继续签发；不扣新签配额 |
+| `GET /api/dns-delegations`、`POST /api/dns-delegations` | 本人 CNAME 委托列表；传入 `domain` 生成或复用专属目标，不接受自选目标或用户密钥 |
+| `POST /api/dns-delegations/{id}/test` | 异步检查 CNAME、平台 TXT 写入／传播及准确清理，返回任务 ID，不消耗签发配额 |
+| `DELETE /api/dns-delegations/{id}` | 近期邮箱验证后撤销委托，关闭关联证书的自动续期并停止相关任务；已有版本保留 |
+| `POST /api/certificates/{id}/cname-delegations/check` | 配置 CNAME 后继续原等待任务，不重复创建订单或扣新签配额 |
 | `POST /api/certificates/{id}/reissue`、`revoke` | 异步重签、吊销所有版本 |
 | `GET /api/certificates/{id}/versions/{version}/download?file=...` | `bundle.zip`（默认）、`cert.pem`、`chain.pem`、`fullchain.pem`、`privkey.pem` |
 | `GET /api/jobs`、`/api/jobs/{id}` | 本人任务列表和状态 |
@@ -92,6 +98,18 @@ SMTP 强制使用经过 CA 验证的 STARTTLS 或 465 隐式 TLS。没有日志�
 5. 平台不创建或删除手动 TXT。签发后保留本次记录清单供用户准确删除；私钥迁入加密证书版本后清除订单中的副本。临期提醒明确要求重新签发、添加新 TXT，并下载安装。
 
 数据库自动将旧证书迁移为 `dns_api`；新增加密的 `manual_orders` 也纳入备份校验、恢复和密钥轮换。升级前仍须备份数据库，旧镜像无法处理手动任务，不应使用旧镜像管理已接受手动申请的数据。
+
+### CNAME 委托流程与平台配置
+
+创建证书时使用 `"validationMethod": "cname"`、`"autoRenew": true`，`bindings` 仅提供域名，方式与手动模式一致。返回的证书包含 `delegations`：`name`、`target`、`domain`、状态及最近验证时间。平台生成目标，用户不能提交别人的委托 ID 或自选目标。尚未配置 CNAME 时为 `waiting_dns`，释放 worker 并预占容量，24 小时后超时释放；未确认委托前不创建 CA 订单。确认操作限每用户每分钟 6 次，使用同一签发任务。
+
+用户在 DNS 控制台添加类型为 CNAME 的解析，名称与目标均按页面展示；需要控制台自动补全时使用相对主机名。CNAME 不能与同名 TXT 或其他记录共存，Cloudflare 应选择“仅 DNS”。签发完成后持续保留该 CNAME，平台按原有 ARI／实际有效期调度自动续期。移除解析生效后，或在平台撤销委托，将阻止后续签发；已有证书需另行吊销才会失效。
+
+运维需配置**平台自己的**验证区域与最小权限 DNS 凭据。将 `deployment/delegation.example.json` 填写并保存为 `/etc/cloudfn/freessl/delegation.json`（0600），通过可选 `deployment/delegation.compose.yaml` 只读挂载，设置 `FREESSL_DELEGATION_FILE=/run/secrets/delegation.json`。支持与用户授权相同的三家提供商；字段仍为其对应 `secrets`。`zone` 是提供商实际管理的区域，`delegationZone` 必须是其中的专用子域名，例如区域 `example.com` 下的 `acme.example.com`。也可独立托管验证子区并将 `zone` 配为实际子区。委托区域在已有账户使用后应保持稳定；更换区域需重新配置 CNAME。
+
+平台密钥不通过用户 API 保存或返回，启动时在内存加密封装；实际写入使用加密持久日志保存当时凭据快照，以支持重启、密钥更换与源 CNAME 移除后的准确清理。写入仅允许数据库分配的随机目标；禁止目标继续指向外部 CNAME。没有配置平台验证区时，公开配置返回 `cnameDelegationAvailable=false`，原有 API／手动模式仍可用。平台配置文件须独立备份，不能将实际秘密加入镜像或 Git。
+
+数据库迁移至 schema 3，新增公开的 `delegations`、`delegation_bindings` 和任务的 `delegation_id`；完整数据库备份会保存这些映射，原有秘密及日志的加密、恢复、轮换机制继续适用。
 
 ### DNS 凭据字段
 

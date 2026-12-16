@@ -26,7 +26,7 @@ func (a *App) routes() http.Handler {
 		writeJSON(w, 200, map[string]string{"status": "ok"})
 	})
 	m.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"environment": a.cfg.Environment, "contact": a.cfg.Contact, "maxCertificatesPerUser": 10, "maxDomains": 10, "dailyOrders": 3})
+		writeJSON(w, 200, map[string]any{"environment": a.cfg.Environment, "contact": a.cfg.Contact, "maxCertificatesPerUser": 10, "maxDomains": 10, "dailyOrders": 3, "cnameDelegationAvailable": a.delegation != nil})
 	})
 	m.HandleFunc("POST /api/auth/code", a.sendCode)
 	m.HandleFunc("POST /api/auth/verify", a.verifyCode)
@@ -52,6 +52,11 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("PUT /api/dns-credentials/{id}", a.saveCredential)
 	m.HandleFunc("DELETE /api/dns-credentials/{id}", a.removeCredential)
 	m.HandleFunc("POST /api/dns-credentials/{id}/test", a.testCredential)
+	m.HandleFunc("GET /api/dns-delegations", a.listDelegations)
+	m.HandleFunc("POST /api/dns-delegations", a.createDelegation)
+	m.HandleFunc("DELETE /api/dns-delegations/{id}", a.revokeDelegation)
+	m.HandleFunc("POST /api/dns-delegations/{id}/test", a.testDelegation)
+	m.HandleFunc("POST /api/certificates/{id}/cname-delegations/check", a.confirmDelegationDNS)
 	m.HandleFunc("GET /api/certificates", a.listCertificates)
 	m.HandleFunc("POST /api/certificates", a.createCertificate)
 	m.HandleFunc("GET /api/certificates/{id}", a.getCertificate)
@@ -332,8 +337,12 @@ func (a *App) createCertificate(w http.ResponseWriter, r *http.Request) {
 	if in.ValidationMethod == "" {
 		in.ValidationMethod = "dns_api"
 	}
-	if in.ValidationMethod != "dns_api" && in.ValidationMethod != "manual_dns" {
-		apiError(w, 400, "invalid_validation_method", "请选择自动 DNS 授权或手动 DNS 验证")
+	if in.ValidationMethod != "dns_api" && in.ValidationMethod != "manual_dns" && in.ValidationMethod != "cname" {
+		apiError(w, 400, "invalid_validation_method", "请选择 CNAME 委托、自动 DNS 授权或手动 DNS 验证")
+		return
+	}
+	if in.ValidationMethod == "cname" && a.delegation == nil {
+		apiError(w, 503, "delegation_unavailable", "CNAME 委托暂未开放")
 		return
 	}
 	if in.ValidationMethod == "manual_dns" {
@@ -352,9 +361,9 @@ func (a *App) createCertificate(w http.ResponseWriter, r *http.Request) {
 			apiError(w, 400, "invalid_domain", "域名格式不正确或重复")
 			return
 		}
-		if in.ValidationMethod == "manual_dns" {
+		if in.ValidationMethod != "dns_api" {
 			if b.CredentialID != "" {
-				apiError(w, 400, "invalid_binding", "手动 DNS 验证无需提供 API 授权")
+				apiError(w, 400, "invalid_binding", "此验证方式无需提供 API 授权")
 				return
 			}
 			in.Bindings[i].Domain = d
@@ -413,6 +422,19 @@ func (a *App) createCertificate(w http.ResponseWriter, r *http.Request) {
 			_, err = tx.Exec("INSERT INTO bindings VALUES(?,?,?)", key, b.Domain, b.CredentialID)
 		}
 	}
+	if err == nil && in.ValidationMethod == "cname" {
+		for _, domain := range domains {
+			var d DNSDelegation
+			d, err = a.ensureDelegation(tx, u.ID, strings.TrimPrefix(domain, "*."))
+			if err != nil {
+				break
+			}
+			_, err = tx.Exec("INSERT OR IGNORE INTO delegation_bindings VALUES(?,?)", key, d.ID)
+			if err != nil {
+				break
+			}
+		}
+	}
 	if err == nil {
 		_, err = tx.Exec("INSERT INTO jobs(id,user_id,certificate_id,kind,next_at,created_at,idempotency_key) VALUES(?,?,?,'issue',?,?,?)", job, u.ID, key, now, now, nullable(idem))
 	}
@@ -443,6 +465,14 @@ func (a *App) updateCertificate(w http.ResponseWriter, r *http.Request) {
 	if c.ValidationMethod == "manual_dns" && in.AutoRenew {
 		apiError(w, 400, "manual_renewal_required", "手动 DNS 验证需要在续期时重新添加 TXT，不能开启自动续期")
 		return
+	}
+	if in.AutoRenew && c.ValidationMethod == "cname" {
+		for _, d := range c.Delegations {
+			if d.Disabled {
+				apiError(w, 409, "delegation_revoked", "CNAME 委托已撤销，请重新配置")
+				return
+			}
+		}
 	}
 	res, e := a.db.Exec("UPDATE certificates SET auto_renew=?,retry_after=0 WHERE id=? AND user_id=?", in.AutoRenew, r.PathValue("id"), u.ID)
 	if e != nil {
@@ -545,11 +575,11 @@ func (a *App) download(w http.ResponseWriter, r *http.Request) {
 }
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	var j Job
-	e := row.Scan(&j.ID, &j.UserID, &j.CertificateID, &j.CredentialID, &j.Kind, &j.Status, &j.Stage, &j.Error, &j.Attempts, &j.NextAt, &j.CreatedAt)
+	e := row.Scan(&j.ID, &j.UserID, &j.CertificateID, &j.CredentialID, &j.DelegationID, &j.Kind, &j.Status, &j.Stage, &j.Error, &j.Attempts, &j.NextAt, &j.CreatedAt)
 	return j, e
 }
 
-const jobColumns = "id,user_id,certificate_id,credential_id,kind,status,stage,error,attempts,next_at,created_at"
+const jobColumns = "id,user_id,certificate_id,credential_id,delegation_id,kind,status,stage,error,attempts,next_at,created_at"
 
 func (a *App) listJobs(w http.ResponseWriter, r *http.Request) {
 	u, ok := a.require(w, r, false)

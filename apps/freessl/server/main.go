@@ -24,24 +24,26 @@ import (
 )
 
 type Config struct {
-	MetricsToken                                                                                                               string
+	MetricsToken, DelegationFile                                                                                               string
 	Origin, Listen, DBPath, StaticDir, KeyFile, Environment, Contact, SMTPHost, SMTPPort, SMTPUser, SMTPPasswordFile, MailFrom string
 	Admins                                                                                                                     map[string]bool
 	TrustedProxies                                                                                                             map[string]bool
 	MaxUsers, MaxCertificates, Workers                                                                                         int
 }
 type App struct {
-	cfg        Config
-	db         *sql.DB
-	vault      *Vault
-	mailer     Mailer
-	issuer     Issuer
-	now        func() time.Time
-	mu         sync.Mutex
-	running    map[string]context.CancelFunc
-	wake       chan struct{}
-	dnsFactory func(Credential, map[string]string) (challenge.Provider, error)
-	lookupTXT  func(context.Context, string) ([]string, error)
+	cfg         Config
+	db          *sql.DB
+	vault       *Vault
+	mailer      Mailer
+	issuer      Issuer
+	now         func() time.Time
+	mu          sync.Mutex
+	running     map[string]context.CancelFunc
+	wake        chan struct{}
+	dnsFactory  func(Credential, map[string]string) (challenge.Provider, error)
+	lookupTXT   func(context.Context, string) ([]string, error)
+	lookupCNAME func(context.Context, string) (string, error)
+	delegation  *delegationConfig
 }
 
 func env(key, def string) string {
@@ -51,7 +53,7 @@ func env(key, def string) string {
 	return def
 }
 func configuration() (Config, error) {
-	c := Config{Origin: env("FREESSL_PUBLIC_ORIGIN", "https://freessl.cloudfn.cn"), Listen: env("FREESSL_LISTEN", "127.0.0.1:8090"), DBPath: env("FREESSL_DB_PATH", "data/freessl.sqlite"), StaticDir: env("FREESSL_STATIC_DIR", "dist"), KeyFile: os.Getenv("FREESSL_KEY_FILE"), Environment: env("FREESSL_ACME_ENV", "staging"), Contact: strings.ToLower(os.Getenv("FREESSL_CONTACT_EMAIL")), SMTPHost: os.Getenv("FREESSL_SMTP_HOST"), SMTPPort: env("FREESSL_SMTP_PORT", "587"), SMTPUser: os.Getenv("FREESSL_SMTP_USER"), SMTPPasswordFile: os.Getenv("FREESSL_SMTP_PASSWORD_FILE"), MailFrom: os.Getenv("FREESSL_MAIL_FROM"), Admins: map[string]bool{}, TrustedProxies: map[string]bool{}, MaxUsers: 100, MaxCertificates: 1000, Workers: 2}
+	c := Config{DelegationFile: os.Getenv("FREESSL_DELEGATION_FILE"), Origin: env("FREESSL_PUBLIC_ORIGIN", "https://freessl.cloudfn.cn"), Listen: env("FREESSL_LISTEN", "127.0.0.1:8090"), DBPath: env("FREESSL_DB_PATH", "data/freessl.sqlite"), StaticDir: env("FREESSL_STATIC_DIR", "dist"), KeyFile: os.Getenv("FREESSL_KEY_FILE"), Environment: env("FREESSL_ACME_ENV", "staging"), Contact: strings.ToLower(os.Getenv("FREESSL_CONTACT_EMAIL")), SMTPHost: os.Getenv("FREESSL_SMTP_HOST"), SMTPPort: env("FREESSL_SMTP_PORT", "587"), SMTPUser: os.Getenv("FREESSL_SMTP_USER"), SMTPPasswordFile: os.Getenv("FREESSL_SMTP_PASSWORD_FILE"), MailFrom: os.Getenv("FREESSL_MAIL_FROM"), Admins: map[string]bool{}, TrustedProxies: map[string]bool{}, MaxUsers: 100, MaxCertificates: 1000, Workers: 2}
 	u, err := url.Parse(c.Origin)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" && u.Path != "/" {
 		return c, errors.New("invalid public origin")
@@ -201,6 +203,9 @@ func main() {
 		log.Fatal(err)
 	}
 	a := &App{cfg: c, db: db, vault: v, mailer: m, now: time.Now, running: map[string]context.CancelFunc{}, wake: make(chan struct{}, 1)}
+	if err = a.loadDelegation(c.DelegationFile); err != nil {
+		log.Fatal(err)
+	}
 	a.issuer = &ACMEIssuer{app: a}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

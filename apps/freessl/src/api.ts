@@ -23,7 +23,8 @@ export type Version = {
   createdAt: number;
 };
 export type Certificate = {
-  validationMethod: "dns_api" | "manual_dns";
+  validationMethod: "dns_api" | "manual_dns" | "cname";
+  delegations: DNSDelegation[];
   id: string;
   name: string;
   domains: string[];
@@ -36,6 +37,16 @@ export type Certificate = {
   createdAt: number;
   bindings: Binding[];
   versions: Version[];
+};
+export type DNSDelegation = {
+  id: string;
+  domain: string;
+  name: string;
+  target: string;
+  status: string;
+  error: string;
+  disabled: boolean;
+  verifiedAt: number;
 };
 export type ManualDNS = {
   jobId: string;
@@ -61,6 +72,7 @@ export type Job = {
 };
 export type Config = {
   environment: string;
+  cnameDelegationAvailable: boolean;
   contact: string;
   maxCertificatesPerUser: number;
   maxDomains: number;

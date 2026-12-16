@@ -254,8 +254,16 @@ func (a *App) runJob(parent context.Context, j Job) {
 		a.notice(j.UserID, "cleanup:"+j.ID, "域名验证记录需要处理", "任务 "+j.ID+" 的 DNS 验证记录尚未清理成功，平台将继续重试。请检查 DNS 授权是否仍有效。")
 	}
 	var waiting *manualWaiting
-	if errors.As(err, &waiting) && parent.Err() == nil && ctx.Err() == nil {
-		_, _ = a.db.Exec("UPDATE jobs SET status='waiting_dns',stage='等待手动添加 TXT',error=?,lease_until=0,attempts=max(attempts-1,0) WHERE id=?", waiting.Message, j.ID)
+	var cnameWait *cnameWaiting
+	if errors.As(err, &cnameWait) {
+		waiting = &manualWaiting{Message: cnameWait.Message}
+	}
+	if (waiting != nil || errors.As(err, &waiting)) && parent.Err() == nil && ctx.Err() == nil {
+		waitStage := "等待手动添加 TXT"
+		if cnameWait != nil {
+			waitStage = "等待配置 CNAME 委托"
+		}
+		_, _ = a.db.Exec("UPDATE jobs SET status='waiting_dns',stage=?,error=?,lease_until=0,attempts=max(attempts-1,0) WHERE id=?", waitStage, waiting.Message, j.ID)
 		_, _ = a.db.Exec("UPDATE certificates SET status=CASE WHEN latest_version IS NULL THEN 'waiting_dns' ELSE status END,error=? WHERE id=?", waiting.Message, j.CertificateID.String)
 		return
 	}
@@ -276,7 +284,11 @@ func (a *App) runJob(parent context.Context, j Job) {
 	} else if errors.Is(ctx.Err(), context.Canceled) {
 		var revoked int
 		_ = a.db.QueryRow("SELECT count(*) FROM credentials WHERE disabled=1 AND (id=? OR id IN (SELECT credential_id FROM bindings WHERE certificate_id=?))", j.CredentialID.String, j.CertificateID.String).Scan(&revoked)
-		if revoked == 0 {
+		var delegationRevoked int
+		_ = a.db.QueryRow("SELECT count(*) FROM delegations WHERE disabled=1 AND (id=? OR id IN (SELECT delegation_id FROM delegation_bindings WHERE certificate_id=?))", j.DelegationID.String, j.CertificateID.String).Scan(&delegationRevoked)
+		if delegationRevoked > 0 {
+			failure = &IssueError{Code: "delegation_revoked", Message: "CNAME 委托已撤销，本次任务已停止"}
+		} else if revoked == 0 {
 			failure = &IssueError{Code: "credential_updated", Message: "DNS 授权已更新，将使用新凭据重试", Retry: true, After: time.Minute}
 		}
 	}
@@ -295,6 +307,9 @@ func (a *App) runJob(parent context.Context, j Job) {
 	if j.CredentialID.Valid {
 		_, _ = a.db.Exec("UPDATE credentials SET status='error',error=? WHERE id=?", failure.Message, j.CredentialID.String)
 	}
+	if j.DelegationID.Valid {
+		_, _ = a.db.Exec("UPDATE delegations SET status='error',error=? WHERE id=? AND disabled=0", failure.Message, j.DelegationID.String)
+	}
 	a.notice(j.UserID, "failure:"+j.ID, "证书任务需要处理", failure.Message+"\n\n打开 "+a.cfg.Origin+" 查看任务 "+j.ID+"。已有证书仍保留。")
 	a.audit(j.UserID, j.Kind+"_failed:"+failure.Code, j.ID)
 }
@@ -305,6 +320,9 @@ func (a *App) perform(ctx context.Context, j Job) error {
 	var disabled bool
 	if err := a.db.QueryRow("SELECT disabled FROM users WHERE id=?", j.UserID).Scan(&disabled); err != nil || disabled {
 		return &IssueError{Code: "account_disabled", Message: "账户不可用"}
+	}
+	if j.Kind == "validate_delegation" {
+		return a.validateDelegationJob(ctx, j)
 	}
 	if j.Kind == "validate" {
 		c, err := a.credential(j.UserID, j.CredentialID.String)
@@ -352,6 +370,28 @@ func (a *App) perform(ctx context.Context, j Job) error {
 			return nil
 		}
 		material, err := a.issueManual(ctx, j, c)
+		if err != nil {
+			return err
+		}
+		return a.saveIssued(ctx, j, c, material, nil)
+	}
+	if c.ValidationMethod == "cname" {
+		if err = a.prepareDelegated(ctx, j, c); err != nil {
+			return err
+		}
+		tx, err = a.db.Begin()
+		if err != nil {
+			return err
+		}
+		if !a.takeRate(tx, "ca-orders:"+a.cfg.Environment, 3*time.Hour, 200) {
+			rollback(tx)
+			return &IssueError{Code: "ca_budget", Message: "平台正在分批签发，请稍后重试", Retry: true, After: time.Hour}
+		}
+		if err = tx.Commit(); err != nil {
+			return err
+		}
+		a.stage(j.ID, "CNAME 委托已确认，自动验证并签发")
+		material, err := a.issuer.Issue(ctx, j, c, nil)
 		if err != nil {
 			return err
 		}
@@ -431,6 +471,15 @@ func (a *App) saveIssued(ctx context.Context, j Job, c Certificate, material Mat
 	if err = tx.QueryRow("SELECT disabled FROM users WHERE id=?", j.UserID).Scan(&disabled); err != nil || disabled {
 		return &IssueError{Code: "account_disabled", Message: "账户已停用"}
 	}
+	if c.ValidationMethod == "cname" {
+		for _, d := range c.Delegations {
+			var disabled bool
+			var target string
+			if err = tx.QueryRow("SELECT disabled,target FROM delegations WHERE id=? AND user_id=?", d.ID, j.UserID).Scan(&disabled, &target); err != nil || disabled || target != d.Target {
+				return &IssueError{Code: "delegation_revoked", Message: "CNAME 委托已撤销或更换，本次签发已停止"}
+			}
+		}
+	}
 	for _, d := range creds {
 		var current []byte
 		if err = tx.QueryRow("SELECT disabled,sealed FROM credentials WHERE id=?", d.ID).Scan(&disabled, &current); err != nil || disabled || string(current) != string(d.Sealed) {
@@ -499,6 +548,7 @@ func (a *App) revokeCertificate(ctx context.Context, j Job, c Certificate) error
 func (a *App) schedule(ctx context.Context) {
 	now := stamp(a.now())
 	a.expireManualOrders()
+	a.expireDelegationWaits()
 	rows, err := a.db.Query("SELECT c.id,c.user_id,c.latest_version,c.renew_at,c.ari_check_at FROM certificates c JOIN users u ON u.id=c.user_id WHERE c.status='issued' AND c.auto_renew=1 AND u.disabled=0 AND c.retry_after<=?", now)
 	if err != nil {
 		return
